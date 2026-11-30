@@ -74,7 +74,7 @@ function getTransactionsBG(button) {
     });
 };
 $(function () {
-    $('#mtls_client_cert_info_bg').click(function () {   
+    $('#mtls_client_cert_info_bg').click(function () {
         $.getJSON('/mtls_client_cert_info', function (data) {
             const container = $('#mtls_client_cert_info_bg_div')
             let zson = JSON.stringify(data, null, 2);

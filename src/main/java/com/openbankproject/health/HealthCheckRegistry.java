@@ -1,6 +1,6 @@
 package com.openbankproject.health;
 
-import com.openbankproject.hydra.auth.VO.WellKnown;
+import com.openbankproject.identityprovider.auth.VO.WellKnown;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
