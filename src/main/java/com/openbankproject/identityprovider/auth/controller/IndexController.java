@@ -63,8 +63,6 @@ public class IndexController implements ServletContextAware {
 
     @Value("${obp.base_url:#}")
     private String obpBaseUrl;
-    @Value("${obp.base_url}/obp/v5.1.0/users/current")
-    private String currentUserUrl;
     @Value("${obp.base_url}/obp/v5.1.0/banks")
     private String getBanksUrl;
     @Value("${endpoint.path.prefix}/account-access-consents")
@@ -551,64 +549,24 @@ public class IndexController implements ServletContextAware {
             }
             String consentId = (String) idTokenJwtJWTClaims.getClaim("consent_id");
             logger.debug("consentId: " + consentId);
-            SessionData.setConsentId(session, consentId);
+            // The UK flows already hold the consent they lodged; a provider that does not echo
+            // consent_id in the id_token must not wipe it.
+            if (StringUtils.isNotBlank(consentId)) {
+                SessionData.setConsentId(session, consentId);
+            }
         }
         SessionData.setCode(session, code);
 
-        // The UK standards stop here. The PSU has just authorised the consent, which is all these
-        // flows need: the data calls present that consent and nothing else, so there is no reason
-        // to exchange the code for an access token we would never send. Same shape as Berlin Group,
-        // which returns from its SCA redirect without any token round-trip at all.
+        // Every flow stops here. The PSU has just authorised the consent, which is all Hola needs:
+        // the data calls present that consent (Consent-Id + Consumer-Key) and nothing else, so the
+        // code is never exchanged for the PSU's access token and nothing is fetched with one --
+        // whichever identity provider issued it. Berlin Group has the same shape: it returns from
+        // its SCA redirect without any token round-trip at all.
         //
-        // The redirect through OIDC is still required -- it is what carries the PSU through the
-        // authorise ceremony that binds the consent to them and grants the consented views. Only
-        // the token exchange is dropped.
-        String apiStandard = SessionData.getApiStandard(session);
-        if ("UKOpenBanking".equals(apiStandard) || "UKOpenBankingV401".equals(apiStandard)) {
-            return "redirect:/main";
-        }
-
-        // get tokens use code
-        {
-            HttpHeaders headers = new HttpHeaders();
-            MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
-            body.add("grant_type", "authorization_code");
-            body.add("code", code);
-            body.add("redirect_uri", redirectUri);
-            body.add("client_id", clientId);
-            // ADD code_verifier
-            final String codeVerifier = SessionData.getCodeVerifier(session);
-            body.add("code_verifier", codeVerifier);
-
-            identityProviderConfig.addClientAuthentication(body);
-
-            HttpEntity<MultiValueMap> request = new HttpEntity<>(body, headers);
-            String tokenEndpoint = openIDConfiguration.getTokenEndpoint();
-            TokenResponse tokenResponse = restTemplate.postForObject(tokenEndpoint, request, TokenResponse.class);
-
-            SessionData.setIdToken(session, tokenResponse.getId_token());
-            SessionData.setAccessToken(session, tokenResponse.getAccess_token());
-            SessionData.setRefreshToken(session, tokenResponse.getRefresh_token());
-
-            logger.debug("idToken:\n" + tokenResponse.getId_token());
-            logger.debug("accessToken:\n" + tokenResponse.getAccess_token());
-        }
-
-        { // fetch user information
-            try {
-                HttpHeaders headers = new HttpHeaders();
-                headers.setBearerAuth(SessionData.getAccessToken(session));
-                HttpEntity<String> entity = new HttpEntity<>(headers);
-                ResponseEntity<UserInfo> userInfoResponse = restTemplate.exchange(currentUserUrl, HttpMethod.GET, entity, UserInfo.class);
-                SessionData.setUserInfo(session, userInfoResponse.getBody());
-                logger.debug("login success user:" + userInfoResponse.getBody().getUsername());
-            } catch (HttpClientErrorException e) {
-                String error = "Sorry! Cannot create the consent.";
-                logger.error(error, e);
-                model.addAttribute("errorMsg", e.getMessage());
-                return "error";
-            }
-        }
+        // The redirect through the identity provider is still required -- it is what carries the
+        // PSU through the authorise ceremony that binds the consent to them. The validated id_token
+        // is kept only as the id_token_hint for logout.
+        SessionData.setIdToken(session, idToken);
         return "redirect:/main";
     }
 
