@@ -527,10 +527,20 @@ public class IndexController implements ServletContextAware {
             model.addAttribute("errorMsg", "The request parameter [state] is not correct!");
             return "error";
         }
-        { // validate c_hash, at_hash and s_hash
+        { // verify the id_token, then validate c_hash, at_hash and s_hash
+            // It arrives through the browser, so nothing in it counts until the provider's signature,
+            // issuer, audience, expiry and this session's nonce check out. Its consent_id decides
+            // which consent the data calls present.
+            final JWTClaimsSet idTokenJwtJWTClaims;
+            try {
+                idTokenJwtJWTClaims = identityProviderConfig.verifyIdToken(idToken, SessionData.getNonce(session));
+            } catch (IllegalArgumentException e) {
+                logger.warn("id_token refused: " + e.getMessage());
+                model.addAttribute("errorMsg", "The id_token could not be verified: " + e.getMessage());
+                return "error";
+            }
             final JWT idTokenJwt = JWTParser.parse(idToken);
             final String alg = idTokenJwt.getHeader().getAlgorithm().getName().replaceFirst(".*?S(\\d+)$", "SHA-$1");
-            final JWTClaimsSet idTokenJwtJWTClaims = idTokenJwt.getJWTClaimsSet();
 
             final Object cHash = idTokenJwtJWTClaims.getClaim("c_hash");
             if(!buildHash(code, alg).equals(cHash)) {
@@ -549,8 +559,15 @@ public class IndexController implements ServletContextAware {
             }
             String consentId = (String) idTokenJwtJWTClaims.getClaim("consent_id");
             logger.debug("consentId: " + consentId);
-            // The UK flows already hold the consent they lodged; a provider that does not echo
-            // consent_id in the id_token must not wipe it.
+            // The UK flows already hold the consent they lodged: the id_token may confirm it, never
+            // swap it for another, and a provider that does not echo consent_id must not wipe it.
+            String apiStandard = SessionData.getApiStandard(session);
+            String lodgedConsentId = SessionData.getConsentId(session);
+            boolean ukFlow = "UKOpenBanking".equals(apiStandard) || "UKOpenBankingV401".equals(apiStandard);
+            if (ukFlow && StringUtils.isNotBlank(consentId) && !consentId.equals(lodgedConsentId)) {
+                model.addAttribute("errorMsg", "The consent in the id_token is not the consent this session lodged");
+                return "error";
+            }
             if (StringUtils.isNotBlank(consentId)) {
                 SessionData.setConsentId(session, consentId);
             }

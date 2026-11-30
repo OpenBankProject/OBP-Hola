@@ -4,8 +4,11 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSSigner;
+import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.crypto.bc.BouncyCastleProviderSingleton;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
@@ -31,6 +34,7 @@ import java.security.Security;
 import java.text.ParseException;
 import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -186,6 +190,83 @@ public class IdentityProviderConfig {
         } catch (UnsupportedEncodingException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    /**
+     * Check an id_token that came back through the browser before anything in it is trusted: its
+     * signature against the provider's jwks_uri, its issuer, that it was issued to this client
+     * (aud, or azp -- OBP-OIDC puts the client in azp), that it has not expired, and that it carries
+     * the nonce this session sent.
+     *
+     * @throws IllegalArgumentException with the reason when any check fails
+     */
+    public JWTClaimsSet verifyIdToken(String idToken, String expectedNonce) {
+        final SignedJWT jwt;
+        final JWTClaimsSet claims;
+        try {
+            jwt = SignedJWT.parse(idToken);
+            claims = jwt.getJWTClaimsSet();
+        } catch (ParseException e) {
+            throw new IllegalArgumentException("the id_token is not a signed JWT");
+        }
+        JWK key = idTokenKey(jwt.getHeader().getKeyID(), false);
+        if (key == null) {
+            key = idTokenKey(jwt.getHeader().getKeyID(), true); // the provider may have rotated its keys
+        }
+        if (key == null) {
+            throw new IllegalArgumentException("no key in the provider's JWKS matches the id_token");
+        }
+        try {
+            final JWSVerifier verifier;
+            if (key instanceof RSAKey) {
+                verifier = new RSASSAVerifier((RSAKey) key);
+            } else if (key instanceof ECKey) {
+                verifier = new ECDSAVerifier((ECKey) key);
+            } else {
+                throw new IllegalArgumentException("unsupported id_token key type " + key.getKeyType());
+            }
+            if (!jwt.verify(verifier)) {
+                throw new IllegalArgumentException("the id_token signature is invalid");
+            }
+        } catch (JOSEException e) {
+            throw new IllegalArgumentException("the id_token signature cannot be checked: " + e.getMessage());
+        }
+        if (!StringUtils.equals(openIDConfiguration.getIssuer(), claims.getIssuer())) {
+            throw new IllegalArgumentException("the id_token was issued by " + claims.getIssuer());
+        }
+        Object azp = claims.getClaim("azp");
+        if (!(claims.getAudience() != null && claims.getAudience().contains(clientId)) && !clientId.equals(azp)) {
+            throw new IllegalArgumentException("the id_token was not issued to this client");
+        }
+        Date expiration = claims.getExpirationTime();
+        if (expiration == null || expiration.before(new Date(System.currentTimeMillis() - 60 * 1000))) {
+            throw new IllegalArgumentException("the id_token has expired");
+        }
+        if (StringUtils.isNotBlank(expectedNonce) && !expectedNonce.equals(claims.getClaim("nonce"))) {
+            throw new IllegalArgumentException("the id_token nonce does not match this session");
+        }
+        return claims;
+    }
+
+    private volatile JWKSet idTokenKeys;
+
+    private JWK idTokenKey(String keyId, boolean refresh) {
+        if (refresh || idTokenKeys == null) {
+            String jwksUri = openIDConfiguration.getJwksUri();
+            if (StringUtils.isBlank(jwksUri)) {
+                throw new IllegalArgumentException("the provider publishes no jwks_uri to check the id_token against");
+            }
+            try {
+                idTokenKeys = JWKSet.parse(restTemplate.getForObject(jwksUri, String.class));
+            } catch (ParseException e) {
+                throw new IllegalArgumentException("the provider's JWKS cannot be read");
+            }
+        }
+        List<JWK> keys = idTokenKeys.getKeys();
+        if (StringUtils.isBlank(keyId)) {
+            return keys.size() == 1 ? keys.get(0) : null;
+        }
+        return idTokenKeys.getKeyByKeyId(keyId);
     }
 
     private String signClaims(JWTClaimsSet claimsSet) {
