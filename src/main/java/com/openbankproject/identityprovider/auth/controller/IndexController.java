@@ -392,8 +392,6 @@ public class IndexController implements ServletContextAware {
             String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
-            // if current user is authenticated, remove user info from session, to do re-authentication
-            SessionData.remoteUserInfo(session);
 
             return redirectUrl;
         } catch (HttpStatusCodeException httpException) {
@@ -491,8 +489,6 @@ public class IndexController implements ServletContextAware {
             String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
-            // if current user is authenticated, remove user info from session, to do re-authentication
-            SessionData.remoteUserInfo(session);
 
             return redirectUrl;
         } catch (HttpStatusCodeException httpException) {
@@ -623,8 +619,6 @@ public class IndexController implements ServletContextAware {
         redisService.readLogFromRedis(session, model);
         String apiStandard = SessionData.getApiStandard(session);
         model.addAttribute("apiStandard", apiStandard);
-        UserInfo user = SessionData.getUserInfo(session);
-        model.addAttribute("user", user);
         String consentId = SessionData.getConsentId(session);
         model.addAttribute("consentId", consentId);
         String consentRequestId = SessionData.getConsentRequestId(session);
@@ -797,8 +791,6 @@ public class IndexController implements ServletContextAware {
                 return "index_bg";
             }
 
-            // if current user is authenticated, remove user info from session, to do re-authentication
-            SessionData.remoteUserInfo(session);
 
             return "redirect:" + scaRedirectUrl;
         } catch (HttpStatusCodeException httpException) {
@@ -867,6 +859,9 @@ public class IndexController implements ServletContextAware {
                 consentRequestId = ((Map<String, String>) response).get("consent_request_id");
                 session.setAttribute("consent_request_id", consentRequestId);
                 session.setAttribute("consent_id", "None");
+                // The consent arrives with the id_token after the PSU approves this request; drop
+                // any consent an earlier flow left in the session so it cannot stand in for it.
+                SessionData.setConsentId(session, null);
             } catch (HttpClientErrorException e) {
                 String error = "Sorry! Cannot create the consent.";
                 logger.error(error, e);
@@ -921,8 +916,6 @@ public class IndexController implements ServletContextAware {
             String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
-            // if current user is authenticated, remove user info from session, to do re-authentication
-            SessionData.remoteUserInfo(session);
 
             return redirectUrl;
         } catch (HttpStatusCodeException httpException) {
@@ -1026,6 +1019,9 @@ public class IndexController implements ServletContextAware {
                 consentRequestId = ((Map<String, String>) response).get("consent_request_id");
                 session.setAttribute("consent_request_id", consentRequestId);
                 session.setAttribute("consent_id", "None");
+                // The consent arrives with the id_token after the PSU approves this request; drop
+                // any consent an earlier flow left in the session so it cannot stand in for it.
+                SessionData.setConsentId(session, null);
             } catch (HttpClientErrorException e) {
                 String error = "Sorry! Cannot create the consent.";
                 logger.error(error, e);
@@ -1079,8 +1075,6 @@ public class IndexController implements ServletContextAware {
             String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
-            // if current user is authenticated, remove user info from session, to do re-authentication
-            SessionData.remoteUserInfo(session);
 
             return redirectUrl;
         } catch (HttpStatusCodeException httpException) {
@@ -1149,8 +1143,6 @@ public class IndexController implements ServletContextAware {
             String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
-            // if current user is authenticated, remove user info from session, to do re-authentication
-            SessionData.remoteUserInfo(session);
 
             return redirectUrl;
         } catch (HttpStatusCodeException httpException) {

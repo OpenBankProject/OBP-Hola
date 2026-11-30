@@ -21,7 +21,6 @@ public class SessionData {
     private String apiStandard;
     private String consentId;
     private String consentRequestId;
-    private UserInfo userInfo;
 
     public static String getConsentRequestId(HttpSession session) {
         return getOrCreateSessionData(session).consentRequestId;
@@ -111,12 +110,6 @@ public class SessionData {
         return getOrCreateSessionData(session).state != null;
     }
 
-    public static void setUserInfo(HttpSession session, UserInfo userInfo) {
-        getOrCreateSessionData(session).userInfo = userInfo;
-    }
-    public static void remoteUserInfo(HttpSession session) {
-        setUserInfo(session, null);
-    }
     public static void setNonce(HttpSession session, String nonce) {
         getOrCreateSessionData(session).nonce = nonce;
     }
@@ -150,9 +143,6 @@ public class SessionData {
         return getOrCreateSessionData(session).nonce;
     }
 
-    public static UserInfo getUserInfo(HttpSession session) {
-        return getOrCreateSessionData(session).userInfo;
-    }
 
 
     public static boolean isAuthenticated(HttpSession session) {

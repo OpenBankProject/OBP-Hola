@@ -108,7 +108,6 @@ class AuthorisationCallbackTest {
         outbound.verify();
         assertEquals("consent-from-id-token", SessionData.getConsentId(session));
         assertNull(SessionData.getAccessToken(session));
-        assertNull(SessionData.getUserInfo(session));
         assertEquals(idToken, SessionData.getIdToken(session));
     }
 

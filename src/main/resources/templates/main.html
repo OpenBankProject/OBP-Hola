@@ -17,7 +17,6 @@
     <script src="https://cdn.jsdelivr.net/npm/respond.js@1.4.2/dest/respond.min.js"></script>
     <![endif]-->
     <script th:inline="javascript">
-        let userInfo = [[${user}]]
         let consentId = [[${consentId}]]
         let hashParam = location.hash
         if(hashParam.indexOf("code") !== -1) {
@@ -27,8 +26,8 @@
             // flows record theirs when the consent is lodged, before this redirect ever happens).
             let mainCodeLink = '/main.html?' + hashParam.substr(1)
             window.location.replace(mainCodeLink)
-        } else if(!userInfo && !consentId) {
-            // current user not authenticated and no consent, redirect to index page
+        } else if(!consentId) {
+            // No consent in this session: there is nothing this page can show, so start over
             let indexLink = '/index.html'
             window.location.replace(indexLink)
         }
