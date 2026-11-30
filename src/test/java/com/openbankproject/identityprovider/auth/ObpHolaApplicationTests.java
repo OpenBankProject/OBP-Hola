@@ -12,7 +12,7 @@ import javax.annotation.Resource;
 @SpringBootTest
 @ActiveProfiles("local")
 @Disabled
-class ObpHydraAuthApplicationTests {
+class ObpHolaApplicationTests {
     @Resource
     private RestTemplate restTemplate;
 

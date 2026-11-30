@@ -109,6 +109,13 @@ class IdentityProviderConfigTest {
         assertThrows(IllegalStateException.class, () -> configured("", ""));
     }
 
+    @Test
+    @DisplayName("a signing algorithm that does not fit the key is refused at startup")
+    void algorithmMustFitTheKey() throws Exception {
+        String rsaKey = new com.nimbusds.jose.jwk.gen.RSAKeyGenerator(2048).generate().toJSONString();
+        assertThrows(IllegalStateException.class, () -> configured("", rsaKey)); // default ES256
+    }
+
     private static IdentityProviderConfig configured(String clientSecret, String jwkPrivateKey) throws Exception {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer idp = MockRestServiceServer.bindTo(restTemplate).build();

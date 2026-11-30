@@ -89,10 +89,17 @@ public class IdentityProviderConfig {
                 throw new IllegalStateException("oauth2.jwk_private_key must be a private JWK.");
             }
             jwk = withKeyId(parsed);
-            if (jwsAlg.startsWith("ES")) {
+            JWSAlgorithm alg = JWSAlgorithm.parse(jwsAlg);
+            if (jwk instanceof ECKey && JWSAlgorithm.Family.EC.contains(alg)) {
                 jwsSigner = new ECDSASigner((ECKey) jwk);
-            } else {
+            } else if (jwk instanceof RSAKey && JWSAlgorithm.Family.RSA.contains(alg)) {
                 jwsSigner = new RSASSASigner((RSAKey) jwk);
+            } else {
+                throw new IllegalStateException("oauth2.jws_alg " + jwsAlg + " does not fit the " + jwk.getKeyType()
+                        + " key in oauth2.jwk_private_key");
+            }
+            if (!jwsSigner.supportedJWSAlgorithms().contains(alg)) {
+                throw new IllegalStateException("oauth2.jws_alg " + jwsAlg + " cannot be used with this key");
             }
             if (jwsAlg.startsWith("PS")) {
                 Security.addProvider(BouncyCastleProviderSingleton.getInstance());
