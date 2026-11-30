@@ -247,6 +247,10 @@ public class RestTemplateConfig {
         }
         String url = request.getRequestLine().getUri();
         String httpBody = getHttpBody(request).toString();
+        // NextGenPSD2 makes X-Request-ID (a UUID) mandatory on every Berlin Group request, signed or not.
+        if (isBerlinGroupCall(url) && request.getFirstHeader("X-Request-ID") == null) {
+            request.setHeader("X-Request-ID", UUID.randomUUID().toString());
+        }
         if(forceJws(url)) {
             String httpMethod = request.getRequestLine().getMethod().toLowerCase();
             InetAddress ip = getInetAddress();
@@ -294,6 +298,11 @@ public class RestTemplateConfig {
 
     private boolean forceJws(String url) {
         return forcesJws(forceJws, url);
+    }
+
+    /** Whether the URL is one of OBP-API's Berlin Group v1.3 endpoints. */
+    static boolean isBerlinGroupCall(String url) {
+        return url != null && url.contains("/berlin-group/v1.3/");
     }
 
     /** Whether the force_jws setting (comma-separated standards, spaces allowed) asks for JWS on this URL. */

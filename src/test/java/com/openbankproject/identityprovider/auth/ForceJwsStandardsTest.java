@@ -45,4 +45,13 @@ class ForceJwsStandardsTest {
         // An empty setting signs nothing.
         assertThat(RestTemplateConfig.forcesJws("", "https://api.example.com/obp/v5.1.0/banks")).isFalse();
     }
+
+    @Test
+    @DisplayName("Berlin Group calls are recognised, so each gets the X-Request-ID NextGenPSD2 requires")
+    void berlinGroupCallsAreRecognised() {
+        assertThat(RestTemplateConfig.isBerlinGroupCall("https://api.example.com/berlin-group/v1.3/consents")).isTrue();
+        assertThat(RestTemplateConfig.isBerlinGroupCall("http://localhost:8080/berlin-group/v1.3/accounts?withBalance=true")).isTrue();
+        assertThat(RestTemplateConfig.isBerlinGroupCall("https://api.example.com/open-banking/v3.1/aisp/accounts")).isFalse();
+        assertThat(RestTemplateConfig.isBerlinGroupCall(null)).isFalse();
+    }
 }
