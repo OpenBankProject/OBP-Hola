@@ -1,83 +1,86 @@
-This is for the local development environment. For production, modifications are needed.
-Note: for Keycloak 26.1.2, I can not import public key using UI page and Rest Endpoint, there is a bug for KeyCloak:https://github.com/keycloak/keycloak/issues/37066
+# Using Hola with Keycloak
 
+Hola signs in with any standard OpenID Connect provider. OBP-OIDC is the default; this page covers
+Keycloak. Checked with Keycloak 26.5.3 and OBP-Keycloak-Provider 2.0.1 (the user-storage provider
+that lets Keycloak log in OBP users). This is a development setup; review it before using it anywhere else.
 
+## Client authentication
 
-# Generate a private key
+Hola authenticates to the token endpoint in one of two ways. Set exactly one of them; Hola refuses
+to start with both or neither.
+
+| Keycloak client authenticator | Hola properties |
+|---|---|
+| Client Id and Secret | `oauth2.client_secret=<the client secret>` |
+| Signed JWT (`private_key_jwt`) | `oauth2.jwk_private_key=<private JWK>` and `oauth2.jws_alg=ES256` (or the RS/PS algorithm matching the key) |
+
+Common properties:
+
+```properties
+oauth2.public_url=https://<keycloak host>/realms/<realm>
+oauth2.client_id=<the Keycloak client id>
+oauth2.redirect_uri=https://<hola host>/main.html
+```
+
+With `private_key_jwt`, Hola also sends the authorization parameters (consent id and PKCE challenge
+included) as a signed request object, and serves the public half of the key at
+`/.well-known/jwks.json`. Nothing has to be copied into a static file.
+
+## Creating a key for private_key_jwt
+
+```bash
+# EC P-256 private key
 openssl ecparam -name prime256v1 -genkey -noout -out private_key.pem
+```
 
-# Extract the public key
-openssl ec -in private_key.pem -pubout -out public_key.pem
+Convert it to a private JWK with any JOSE tool, for example Python's `jwcrypto`:
 
-# convert pem to jwk
-## install jwcrypto (if not installed)
-pip install jwcrypto
-
-## Convert the Public Key to JWK python code:
-``` 
+```python
 from jwcrypto import jwk
-import json
-
-# Load private key
 with open("private_key.pem", "rb") as f:
-    pem_data = f.read()
-
-key = jwk.JWK.from_pem(pem_data)
-
-# Convert to JWK format
-private_jwk = key.export_private()
-
-# Print JWK keys
-print("Private JWK:", json.dumps(json.loads(private_jwk), indent=4))
-
-# Save JWK keys
-with open("private_key.jwk", "w") as f:
-    f.write(private_jwk)
-
-
-
-# Load private key
-with open("public_key.pem", "rb") as f:
-    pem_data = f.read()
-
-key = jwk.JWK.from_pem(pem_data)
-
-# Convert to JWK format
-public_jwk = key.export_public()
-
-# Print JWK keys
-print("public JWK:", json.dumps(json.loads(public_jwk), indent=4))
-
-# Save JWK keys
-with open("public_key.jwk", "w") as f:
-    f.write(public_jwk)
+    print(jwk.JWK.from_pem(f.read()).export_private())
 ```
-## This will output a JWK-formatted public and private keys:
-```
-Private JWK: {
-"crv": "P-256",
-"d": "-ZXB3lAwc_xEVkc8Sj3GiZD3MjR7NkVA3MPzyx-ssNM",
-"kid": "ZpYOcPjauwcxo_4jm1QR-p0vAdxnEEB4HNecB3J2Zk8",
-"kty": "EC",
-"x": "tODNrchqmkr0GPZEuT1B39EUwCBeuJHWiphMIMLjLi4",
-"y": "UfU-riAawiOxgoJqYhsvhD53Tj9fQu6UJiRIxed16wQ"
-}
-public JWK: {
-"crv": "P-256",
-"kid": "ZpYOcPjauwcxo_4jm1QR-p0vAdxnEEB4HNecB3J2Zk8",
-"kty": "EC",
-"x": "tODNrchqmkr0GPZEuT1B39EUwCBeuJHWiphMIMLjLi4",
-"y": "UfU-riAawiOxgoJqYhsvhD53Tj9fQu6UJiRIxed16wQ"
-}
 
-```
-# then copy Private JWK to application.
-oauth2.jws_alg=ES256
-oauth2.jwk_private_key={"crv":"P-256","d":"-ZXB3lAwc_xEVkc8Sj3GiZD3MjR7NkVA3MPzyx-ssNM","kid":"ZpYOcPjauwcxo_4jm1QR-p0vAdxnEEB4HNecB3J2Zk8","kty":"EC","x":"tODNrchqmkr0GPZEuT1B39EUwCBeuJHWiphMIMLjLi4","y":"UfU-riAawiOxgoJqYhsvhD53Tj9fQu6UJiRIxed16wQ"}
+Put the printed JSON into `oauth2.jwk_private_key` (or the `OAUTH2_JWK_PRIVATE_KEY` environment
+variable in the Docker image). A `kid` is optional: without one Hola uses the RFC 7638 thumbprint.
+Keep the private key out of the repository.
 
-and comments the following props, we only support one type client id at one time.
-#oauth2.client_id=open-bank-project
-#oauth2.client_secret=ygVDHw7dGkd508WmmZhMga7cCaZ5DDHb
+## The Keycloak client
 
-and also set the public key to OBP-Hola/src/main/resources/static/.well-known/jwks.json
-and set it to KeyCloak -> Client ->Keys -> set `Use JWKS URL` on, and put `http://host.docker.internal:8081/.well-known/jwks.json` to JWKS URL   
+In the realm, create an OpenID Connect client with:
+
+- **Client authentication** on, and the authenticator from the table above. For Signed JWT, choose
+  the signature algorithm that matches `oauth2.jws_alg`.
+- **Keys** tab (Signed JWT only): turn on **Use JWKS URL** and set it to
+  `https://<hola host>/.well-known/jwks.json`. The URL must be reachable from Keycloak itself, e.g.
+  `http://host.docker.internal:<port>/.well-known/jwks.json` when Keycloak runs in a container and
+  Hola on the host.
+- **Service accounts roles** on, so Hola can get a `client_credentials` token for creating consents.
+- **Standard flow** and **Implicit flow** on (Hola uses the `code id_token` response type) and the
+  Hola redirect URI as a valid redirect URI.
+- Optional client scopes named `offline` and the permission codes Hola sends as scopes
+  (`ReadAccountsBasic`, `ReadBalances`, ...). Keycloak answers `invalid_scope` to scopes it does not
+  know.
+
+Importing the key instead of using a JWKS URL does not work on 26.5.3: uploading a JWK Set through
+the admin REST API fails with `certificate-not-found`, and an uploaded public key PEM is stored but
+client authentication then fails with `client_credentials_setup_required`. On 26.1.2 the import was
+blocked by https://github.com/keycloak/keycloak/issues/37066.
+
+## What works through Keycloak
+
+- Consent creation for every standard: Hola's `client_credentials` token from Keycloak, with either
+  authenticator, is accepted by OBP-API.
+- Berlin Group: the PSU approves the consent on Portal through OBP-API's `scaRedirect` link, which
+  does not depend on the identity provider Hola uses.
+- The PSU can log in at Keycloak and come back to Hola; Hola checks the `id_token` hashes and, as with
+  every provider, never exchanges the code for the PSU's access token.
+
+## Not supported yet (TODO)
+
+UK Open Banking v3.1/v4.0.1, OBP and OBP VRP consents cannot be approved through Keycloak. With
+OBP-OIDC, the identity provider sends the PSU to Portal to approve the consent and then back to Hola;
+Keycloak has no such step, so the consent stays unapproved and data calls fail with
+`OBP-35005: Consent-Id is not in status AUTHORISED`. Closing this needs either Hola sending the PSU
+to Portal directly together with Portal accepting Hola as a return address, or a Keycloak extension
+that does the Portal step.
