@@ -119,6 +119,9 @@ public class OtherController {
     private String consumerKey;
 
     @Resource
+    private IndexController indexController;
+
+    @Resource
     private RestTemplate restTemplate;
 
     // UK Open Banking v3.1 and v4.0.1
@@ -265,11 +268,26 @@ public class OtherController {
     // NONE, cannot match, and answers OBP-35001 -- indistinguishable, from the browser, from a
     // consent that genuinely does not exist. The UK calls above and the OBP-native ones below have
     // always sent it; Berlin Group was the one standard here that did not.
+    //
+    // Hola's own client-credentials token goes with them. A client id is not a secret, and an OBP
+    // Consumer created on first sight of a token keeps a generated key, so Consumer-Key alone cannot
+    // prove which application is asking. OBP-API takes the TPP from the token and still requires it
+    // to be the one the consent was lodged with. It is the application's token, never the PSU's: the
+    // consent alone carries the PSU's authority.
     private HttpHeaders bgConsentHeaders(HttpSession session) {
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-ID", SessionData.getConsentId(session));
         headers.add("Consumer-Key", consumerKey);
+        headers.setBearerAuth(clientCredentialsToken());
         return headers;
+    }
+
+    private String clientCredentialsToken() {
+        try {
+            return indexController.getClientCredentialsToken();
+        } catch (java.text.ParseException | com.nimbusds.jose.JOSEException e) {
+            throw new IllegalStateException("Could not obtain Hola's client-credentials token", e);
+        }
     }
 
     @GetMapping("/account_bg")
