@@ -19,6 +19,8 @@ import org.springframework.web.client.RestTemplate;
 import java.lang.reflect.Field;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -52,6 +54,7 @@ class BerlinGroupConsentCallsTest {
     private static final String CONSUMER_KEY = "test-consumer-key";
     private static final String CONSENT_ID = "consent-under-test";
     private static final String ACCOUNT_ID = "account-under-test";
+    private static final String CLIENT_TOKEN = "hola-client-credentials-token";
 
     /** A refusal as OBP-API actually shapes it -- the code is what has to reach the browser. */
     private static final String OBP_REFUSAL =
@@ -71,6 +74,13 @@ class BerlinGroupConsentCallsTest {
         OtherController controller = new OtherController();
         ReflectionTestUtils.setField(controller, "restTemplate", restTemplate);
         ReflectionTestUtils.setField(controller, "consumerKey", CONSUMER_KEY);
+        IndexController tokens = mock(IndexController.class);
+        try {
+            when(tokens.getClientCredentialsToken()).thenReturn(CLIENT_TOKEN);
+        } catch (Exception impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        ReflectionTestUtils.setField(controller, "indexController", tokens);
         for (String field : new String[]{
                 "getBerlinGroupAccountsUrl", "getBerlinGroupAccountUrl", "getBerlinGroupBalanceUrl",
                 "getBerlinGroupTransactionsUrl", "initiatePaymentBerlinGroupUrl"}) {
@@ -97,7 +107,7 @@ class BerlinGroupConsentCallsTest {
     // ── What goes out ───────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("every Berlin Group read carries both the consent and the consumer identifying it")
+    @DisplayName("every Berlin Group read carries the consent, the consumer, and Hola's own client token")
     void readsCarryConsentIdAndConsumerKey() throws Exception {
         // Consent-ID alone is not enough: OBP-API matches the requesting consumer against the one
         // the consent was lodged with, and with nothing to match on it refuses with OBP-35001,
@@ -115,6 +125,7 @@ class BerlinGroupConsentCallsTest {
                     .andExpect(method(HttpMethod.GET))
                     .andExpect(header("Consent-ID", CONSENT_ID))
                     .andExpect(header("Consumer-Key", CONSUMER_KEY))
+                    .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
                     .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
             mockMvc.perform(get(call[0]).session(session)).andExpect(status().isOk());
@@ -129,6 +140,7 @@ class BerlinGroupConsentCallsTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Consent-ID", CONSENT_ID))
                 .andExpect(header("Consumer-Key", CONSUMER_KEY))
+                .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
         mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))

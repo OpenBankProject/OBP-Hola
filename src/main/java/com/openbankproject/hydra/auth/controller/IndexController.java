@@ -1208,7 +1208,8 @@ public class IndexController implements ServletContextAware {
         }
     }
 
-    private String getClientCredentialsToken() throws ParseException, JOSEException {
+    // Package-visible so OtherController can send the same token on Berlin Group consent reads.
+    String getClientCredentialsToken() throws ParseException, JOSEException {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
         MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
