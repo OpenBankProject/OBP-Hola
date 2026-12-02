@@ -119,6 +119,95 @@
                     <failOnNoGitDirectory>false</failOnNoGitDirectory>
                 </configuration>
             </plugin>
+            <!--
+              Coverage. prepare-agent instruments the test run, report writes target/site/jacoco on
+              verify, and check fails the build when line or branch coverage of the application code
+              drops below the minimums below. The minimums sit a little under what the suite reaches,
+              so coverage cannot fall silently; raise them when new tests raise the numbers.
+              Excluded from the measure: the request and response bodies in com.openbankproject.model
+              and auth.VO that are only fields with getters and setters, and the main() launcher.
+              The ones with logic stay in: PostConsentJson (builds the Berlin Group access object),
+              Banks (sorts the bank list) and SessionData.
+            -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <configuration>
+                    <excludes>
+                        <exclude>com/openbankproject/model/AccountAccess.class</exclude>
+                        <exclude>com/openbankproject/model/AccountRouting.class</exclude>
+                        <exclude>com/openbankproject/model/BankRouting.class</exclude>
+                        <exclude>com/openbankproject/model/BranchRouting.class</exclude>
+                        <exclude>com/openbankproject/model/CreditorAccount.class</exclude>
+                        <exclude>com/openbankproject/model/DebtorAccount.class</exclude>
+                        <exclude>com/openbankproject/model/FromAccount.class</exclude>
+                        <exclude>com/openbankproject/model/InstructedAmount.class</exclude>
+                        <exclude>com/openbankproject/model/Limit.class</exclude>
+                        <exclude>com/openbankproject/model/PostConsentRequestJson.class</exclude>
+                        <exclude>com/openbankproject/model/PostConsentRequestVrpJson.class</exclude>
+                        <exclude>com/openbankproject/model/PostJsonCreateTransactionRequestAccount.class</exclude>
+                        <exclude>com/openbankproject/model/PostJsonCreateTransactionRequestCounterparty.class</exclude>
+                        <exclude>com/openbankproject/model/PostJsonCreateTransactionRequestSepa.class</exclude>
+                        <exclude>com/openbankproject/model/SepaCreditTransfersBerlinGroupV13.class</exclude>
+                        <exclude>com/openbankproject/model/ToAccount.class</exclude>
+                        <exclude>com/openbankproject/model/CounterpartyId.class</exclude>
+                        <exclude>com/openbankproject/model/Entitlement.class</exclude>
+                        <exclude>com/openbankproject/model/Iban.class</exclude>
+                        <exclude>com/openbankproject/model/TransactionRequestAccountBody.class</exclude>
+                        <exclude>com/openbankproject/model/Value.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/AccountDataValue.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/AccountData.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/ConsentPostBodyV310.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/ConsentPostBodyDataV310.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/TokenRequest.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/TokenResponse.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/VO/WellKnown.class</exclude>
+                        <exclude>com/openbankproject/identityprovider/auth/ObpHolaApplication.class</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.55</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.45</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 
