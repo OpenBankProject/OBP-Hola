@@ -126,9 +126,10 @@ public class OtherController {
 
     // UK Open Banking v3.1 and v4.0.1
     //
-    // The consent is the whole credential: these calls carry no Authorization header at all, only
-    // the consent the PSU authorised. That mirrors the Berlin Group and OBP-native flows below --
-    // the app never holds, and never needs, an access token of the PSU's.
+    // The consent is the whole credential for the PSU: these calls carry only the consent the PSU
+    // authorised, never an access token of theirs. The Authorization header holds the application's
+    // own client-credentials token, which says who is asking and not on whose behalf. That mirrors
+    // the Berlin Group and OBP-native flows below.
     //
     // UK Open Banking's own specification binds a consent to an OAuth2 access token (a consent_id
     // claim OBP-API reads via checkUKConsent), and OBP-API still accepts that. Presenting the

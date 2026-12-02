@@ -571,8 +571,9 @@ public class IndexController implements ServletContextAware {
         SessionData.setCode(session, code);
 
         // Every flow stops here. The PSU has just authorised the consent, which is all Hola needs:
-        // the data calls present that consent (Consent-Id + Consumer-Key) and nothing else, so the
-        // code is never exchanged for the PSU's access token and nothing is fetched with one --
+        // the data calls present that consent (Consent-Id + Consumer-Key) together with Hola's own
+        // client-credentials token, so the code is never exchanged for the PSU's access token and
+        // nothing is fetched with one --
         // whichever identity provider issued it. Berlin Group has the same shape: it returns from
         // its SCA redirect without any token round-trip at all.
         //
@@ -584,7 +585,7 @@ public class IndexController implements ServletContextAware {
     }
 
     // Consent flow callback — OBP-OIDC redirects here with consent_id after Portal consent approval.
-    // No OAuth code/token exchange needed — Hola uses Consent-Id + Consumer-Key headers to access OBP-API.
+    // No OAuth code/token exchange needed — Hola uses Consent-Id + Consumer-Key headers, and its own client token, to access OBP-API.
     @GetMapping(value={"/main", "main.html"}, params={"consent_status", "consent_id"})
     public String mainConsentCallback(@RequestParam("consent_id") String consentId,
                                       @RequestParam("consent_status") String consentStatus,
@@ -666,10 +667,13 @@ public class IndexController implements ServletContextAware {
                 try {
                     // Read through the consent itself, exactly as the data calls do. This endpoint
                     // enforces ownership -- only the PSU the consent is bound to may read it -- and
-                    // the consent resolves to that PSU, so it passes.
+                    // the consent resolves to that PSU, so it passes. Hola's own client-credentials
+                    // token goes with it, as on the data calls: a client id alone does not identify
+                    // the application, and it is never the PSU's token.
                     HttpHeaders ukConsentHeaders = new HttpHeaders();
                     ukConsentHeaders.add("Consent-Id", ukConsentId);
                     ukConsentHeaders.add("Consumer-Key", clientId);
+                    ukConsentHeaders.setBearerAuth(getClientCredentialsToken());
                     HttpEntity<String> ukConsentEntity = new HttpEntity<>(ukConsentHeaders);
                     ResponseEntity<Map> ukConsentResponse = restTemplate.exchange(
                             getConsentInformationUrlV401.replace("CONSENT_ID", ukConsentId),
@@ -696,7 +700,7 @@ public class IndexController implements ServletContextAware {
                                 rawPermissions == null ? "" : String.valueOf(rawPermissions));
                     }
                     model.addAttribute("ukConsentExpiration", String.valueOf(ukConsentData.get("ExpirationDateTime")));
-                } catch (RestClientException e) {
+                } catch (RestClientException | ParseException | JOSEException e) {
                     // Non-fatal: the page still works, it just can't show the consent's live status.
                     logger.warn("Could not fetch UK v4.0.1 consent info for consent_id=" + ukConsentId, e);
                     model.addAttribute("ukConsentError", e.getMessage());
