@@ -30,6 +30,7 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.ServletContextAware;
+import org.springframework.web.util.HtmlUtils;
 
 import javax.annotation.Resource;
 import javax.servlet.ServletContext;
@@ -147,6 +148,9 @@ public class IndexController implements ServletContextAware {
                     String decodedQuery = Arrays.stream(query.split("&"))
                             .filter(param -> param.split("=")[0].startsWith("error"))
                             .map(param -> param.split("=")[0] + "=" + URLDecoder.decode(param.split("=")[1]))
+                            // The error page renders this as markup, for the line breaks; the
+                            // parameters themselves came in on a URL, so they go in as text.
+                            .map(HtmlUtils::htmlEscape)
                             .collect(Collectors.joining("<br>"));
                     String error = "<br>" + decodedQuery;
                     return error;
@@ -607,7 +611,8 @@ public class IndexController implements ServletContextAware {
         logger.info("Consent callback received: consent_id=" + consentId + ", consent_status=" + consentStatus);
 
         if (!"ACCEPTED".equals(consentStatus) && !"VALID".equals(consentStatus)) {
-            model.addAttribute("errorMsg", "Consent was not approved. Status: " + consentStatus);
+            // Escaped: the error page renders errorMsg as markup, and this value came in on the URL.
+            model.addAttribute("errorMsg", "Consent was not approved. Status: " + HtmlUtils.htmlEscape(consentStatus));
             return "error";
         }
 
