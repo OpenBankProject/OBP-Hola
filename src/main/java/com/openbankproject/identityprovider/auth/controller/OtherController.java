@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -382,14 +383,33 @@ public class OtherController {
             return passThroughObpError("getBalanceBerlinGroups", e);
         }
     }
+    /** Session attributes of the Berlin Group payment in progress, shown on the main page. */
+    static final String BG_PAYMENT_ID = "bgPaymentId";
+    static final String BG_PAYMENT_STATUS = "bgPaymentStatus";
+    static final String BG_PAYMENT_OUTCOME = "bgPaymentOutcome";
+    static final String BG_PAYMENT_ERROR = "bgPaymentError";
+    private static final String BG_PAYMENT_RETURN_PATH = "/bg-payment-return";
+
+    /**
+     * Initiates a Berlin Group payment the way a TPP does in the Redirect SCA approach: with Hola's own
+     * client token and no Consent-ID. A payment is not covered by the account-information consent, and
+     * Hola never holds the PSU's token. OBP-API records the payment as received and answers with a
+     * scaRedirect link to the bank's page, where the PSU signs in, checks the payment and authorises it;
+     * the page script sends the browser there. TPP-Redirect-URI and TPP-Nok-Redirect-URI tell the bank
+     * where to send the PSU back, after an authorisation or a refusal.
+     */
     @GetMapping("/initiate_payment_bg/{creditorIban}/{creditorName}/{debtorIban}/{amount}/{currency}")
     public Object initiatePaymentBerlinGroupUrl(@PathVariable String creditorIban,
                                                 @PathVariable String creditorName,
                                                 @PathVariable String debtorIban,
                                                 @PathVariable String amount,
                                                 @PathVariable String currency,
+                                                HttpServletRequest httpRequest,
                                                 HttpSession session) {
-        HttpHeaders headers = bgConsentHeaders(session);
+        HttpHeaders headers = bgPaymentHeaders();
+        String returnUri = paymentReturnUri(httpRequest);
+        headers.add("TPP-Redirect-URI", returnUri);
+        headers.add("TPP-Nok-Redirect-URI", returnUri + "?result=nok");
 
         SepaCreditTransfersBerlinGroupV13 body =
                 new SepaCreditTransfersBerlinGroupV13(
@@ -399,14 +419,76 @@ public class OtherController {
                         creditorName
                         );
         HttpEntity<SepaCreditTransfersBerlinGroupV13> request = new HttpEntity<>(body, headers);
+        // Whatever happened to an earlier payment, it is not the one this click is about.
+        for (String attribute : new String[]{BG_PAYMENT_ID, BG_PAYMENT_STATUS, BG_PAYMENT_OUTCOME, BG_PAYMENT_ERROR}) {
+            session.removeAttribute(attribute);
+        }
         try {
             ResponseEntity<HashMap> response = restTemplate.exchange(initiatePaymentBerlinGroupUrl, HttpMethod.POST, request,  HashMap.class);
+            Object paymentId = response.getBody() == null ? null : response.getBody().get("paymentId");
+            if (paymentId != null) {
+                session.setAttribute(BG_PAYMENT_ID, String.valueOf(paymentId));
+            }
             return response.getBody();
         } catch (HttpStatusCodeException e) {
-            // Was: a prose sentence with the response body glued on, returned as 200. That threw
-            // away the status code and gave the browser something that is not JSON to parse.
             return passThroughObpError("initiatePaymentBerlinGroup", e);
         }
+    }
+
+    /**
+     * Where the bank sends the PSU back to, as TPP-Redirect-URI. Hola's address comes from the redirect
+     * URI configured for the identity provider in use, which is how the bank already knows Hola; without
+     * one, from the request, for a Hola that is reached directly.
+     */
+    private String paymentReturnUri(HttpServletRequest request) {
+        String configured = identityProviders.current().getRedirectUri();
+        if (configured != null && !configured.trim().isEmpty()) {
+            return java.net.URI.create(configured.trim()).resolve(BG_PAYMENT_RETURN_PATH).toString();
+        }
+        return org.springframework.web.servlet.support.ServletUriComponentsBuilder
+                .fromContextPath(request).path(BG_PAYMENT_RETURN_PATH).build().toUriString();
+    }
+
+    /** The TPP's own headers for payment calls: its client token, consumer and the PSU's address. */
+    private HttpHeaders bgPaymentHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("Consumer-Key", consumerKey());
+        headers.setBearerAuth(clientCredentialsToken());
+        String psuIpAddress = psuIpAddress();
+        if (psuIpAddress != null) {
+            headers.add("PSU-IP-Address", psuIpAddress);
+        }
+        return headers;
+    }
+
+    /**
+     * The PSU arrives here from the bank (TPP-Redirect-URI, or TPP-Nok-Redirect-URI with result=nok).
+     * Hola reads the payment status with its client token, keeps it in the session and returns to the
+     * main page, which shows it. The status, not the address the PSU came back to, says whether the
+     * payment went through: ACCP once it is executed, RCVD while it still waits for the PSU.
+     */
+    @GetMapping(BG_PAYMENT_RETURN_PATH)
+    public ResponseEntity<Void> bgPaymentReturn(@RequestParam(value = "result", required = false) String result,
+                                                HttpSession session) {
+        session.removeAttribute(BG_PAYMENT_STATUS);
+        session.removeAttribute(BG_PAYMENT_ERROR);
+        session.setAttribute(BG_PAYMENT_OUTCOME, "nok".equals(result) ? "declined" : "authorised");
+        String paymentId = (String) session.getAttribute(BG_PAYMENT_ID);
+        if (paymentId == null) {
+            session.setAttribute(BG_PAYMENT_ERROR, "No payment was initiated in this session.");
+        } else {
+            try {
+                ResponseEntity<HashMap> response = restTemplate.exchange(
+                        initiatePaymentBerlinGroupUrl + "/" + paymentId + "/status", HttpMethod.GET,
+                        new HttpEntity<>(bgPaymentHeaders()), HashMap.class);
+                Object status = response.getBody() == null ? null : response.getBody().get("transactionStatus");
+                session.setAttribute(BG_PAYMENT_STATUS, status == null ? null : String.valueOf(status));
+            } catch (HttpStatusCodeException e) {
+                logger.warn("bgPaymentReturn failed: " + e.getStatusCode() + " " + e.getResponseBodyAsString());
+                session.setAttribute(BG_PAYMENT_ERROR, e.getStatusCode().value() + " " + e.getResponseBodyAsString());
+            }
+        }
+        return ResponseEntity.status(HttpStatus.FOUND).location(java.net.URI.create("/main")).build();
     }
     @GetMapping("/transactions_bg/account_id/{accountId}")
     public Object getTransactionsBerlinGroup(@PathVariable String accountId, HttpSession session) {

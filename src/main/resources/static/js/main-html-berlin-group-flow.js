@@ -20,6 +20,15 @@ function makePaymentBG(button) {
         currency = "EUR"
     }
     $.getJSON('/initiate_payment_bg/' + creditorIban + "/" + creditorName + "/" + debtorIban + "/" + amount + "/" + currency, function (data) {
+        // Redirect SCA approach: the bank answers with the page where the PSU authorises the payment,
+        // and sends the PSU back to Hola's /bg-payment-return afterwards.
+        let scaRedirect = data && data._links && data._links.scaRedirect && data._links.scaRedirect.href;
+        if (typeof scaRedirect === 'string' && /^https?:\/\//.test(scaRedirect)) {
+            resultBox.append($('<p id="bg_payment_sca_redirect">').text('Payment ' + data.paymentId
+                + ' received. Taking you to your bank to authorise it: ' + scaRedirect));
+            window.location.href = scaRedirect;
+            return;
+        }
         let zson = JSON.stringify(data, null, 2);
         let iconId = "result_copy_icon_" + creditorIban + button.id + timestamp;
         let resultBoxId = "result_box_" + creditorIban + button.id + timestamp;

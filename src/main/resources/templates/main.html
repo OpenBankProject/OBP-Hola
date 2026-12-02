@@ -159,6 +159,13 @@
                 <button class="btn btn-info"  onclick="clearMakePaymentBG(this)" id="clear_make_payment_bg_button">Clear result box</button>
                 <br>
                 <div id="payment_details_bg_div"></div>
+                <div id="bg_payment_result" th:if="${session.bgPaymentId}">
+                    <h3>Last payment</h3>
+                    Payment-ID: <span id="bg_payment_id" th:text="${session.bgPaymentId}"></span> <br>
+                    Back from the bank: <span id="bg_payment_outcome" th:text="${session.bgPaymentOutcome}"></span> <br>
+                    Status: <span id="bg_payment_status" th:text="${session.bgPaymentStatus}"></span> <br>
+                    <span id="bg_payment_error" th:if="${session.bgPaymentError}" th:text="${session.bgPaymentError}"></span>
+                </div>
             </div>
             <br>
             <div>
