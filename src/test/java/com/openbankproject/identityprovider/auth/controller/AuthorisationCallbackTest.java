@@ -40,7 +40,9 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /**
@@ -64,6 +66,8 @@ class AuthorisationCallbackTest {
     private static final String CONSENT_REQUEST_ID = "consent-request-under-test";
     private static final String CONSENT_REQUEST_URL = "http://obp.test/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents";
     private static final String CLIENT_TOKEN = "hola-client-credentials-token";
+    private static final String CREATE_CONSENT_REQUEST_URL = "http://obp.test/obp/v5.1.0/consumer/consent-requests";
+    private static final String CREATE_VRP_CONSENT_REQUEST_URL = "http://obp.test/obp/v5.1.0/consumer/vrp-consent-requests";
 
     private static RSAKey providerKey;
     private static RSAKey otherKey;
@@ -86,6 +90,7 @@ class AuthorisationCallbackTest {
         WellKnown wellKnown = new WellKnown();
         wellKnown.issuer = ISSUER;
         wellKnown.tokenEndpoint = ISSUER + "/token";
+        wellKnown.authorizationEndpoint = ISSUER + "/auth";
 
         IdentityProviderConfig identityProvider = new IdentityProviderConfig();
         ReflectionTestUtils.setField(identityProvider, "clientId", CLIENT_ID);
@@ -101,6 +106,8 @@ class AuthorisationCallbackTest {
         ReflectionTestUtils.setField(controller, "identityProviders",
                 new IdentityProviders(java.util.Collections.singletonList(identityProvider)));
         ReflectionTestUtils.setField(controller, "getConsentByConsentRequestId", CONSENT_REQUEST_URL);
+        ReflectionTestUtils.setField(controller, "createConsentRequest", CREATE_CONSENT_REQUEST_URL);
+        ReflectionTestUtils.setField(controller, "createConsentRequestVrp", CREATE_VRP_CONSENT_REQUEST_URL);
         controller = Mockito.spy(controller);
         Mockito.doReturn(CLIENT_TOKEN).when(controller).getClientCredentialsToken();
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
@@ -225,6 +232,73 @@ class AuthorisationCallbackTest {
         assertEquals("consent-from-id-token", SessionData.getConsentId(session));
     }
 
+    @Test
+    @DisplayName("an OBP consent request lodged through the form is completed from OBP-API when the id_token has no consent_id")
+    void obpConsentRequestFlowIsCompletedWithoutConsentIdInTheIdToken() throws Exception {
+        outbound.expect(requestTo(CREATE_CONSENT_REQUEST_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"consent_request_id\":\"" + CONSENT_REQUEST_ID + "\"}", MediaType.APPLICATION_JSON));
+        expectConsentOfTheRequest();
+
+        mockMvc.perform(post("/request_consents_obp").session(session)
+                .param("bank", "bank-1").param("time_to_live_in_seconds", "3600")
+                .param("valid_from", "2026-12-02T10:00:00").param("everything_indicator", "true")
+                .param("permission_routing_scheme", "").param("permission_routing_address", "")
+                .param("permission_view_id", "").param("permission_routing_scheme_2", "")
+                .param("permission_routing_address_2", "").param("permission_view_id_2", ""))
+                .andExpect(status().is3xxRedirection());
+
+        returnFromTheProviderWithoutConsentId();
+    }
+
+    @Test
+    @DisplayName("a VRP consent request lodged through the form is completed from OBP-API when the id_token has no consent_id")
+    void vrpConsentRequestFlowIsCompletedWithoutConsentIdInTheIdToken() throws Exception {
+        outbound.expect(requestTo(CREATE_VRP_CONSENT_REQUEST_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"consent_request_id\":\"" + CONSENT_REQUEST_ID + "\"}", MediaType.APPLICATION_JSON));
+        expectConsentOfTheRequest();
+
+        mockMvc.perform(post("/request_consents_obp_vrp").session(session)
+                .param("bank", "bank-1").param("time_to_live_in_seconds", "3600")
+                .param("valid_from", "2026-12-02T10:00:00")
+                .param("email", "psu@example.com").param("phone_number", "+490000000000")
+                .param("from_bank_routing_scheme", "OBP").param("from_bank_routing_address", "bank-1")
+                .param("from_routing_scheme", "OBP").param("from_routing_address", "from-account")
+                .param("to_bank_routing_scheme", "OBP").param("to_bank_routing_address", "bank-1")
+                .param("to_branch_routing_scheme", "").param("to_branch_routing_address", "")
+                .param("to_routing_scheme", "OBP").param("to_routing_address", "to-account")
+                .param("counterparty_name", "Payee").param("currency", "EUR")
+                .param("max_single_amount", "10").param("max_monthly_amount", "100")
+                .param("max_yearly_amount", "1000").param("max_number_of_monthly_transactions", "1")
+                .param("max_number_of_yearly_transactions", "12").param("max_total_amount", "1000")
+                .param("max_number_of_transactions", "12"))
+                .andExpect(status().is3xxRedirection());
+
+        returnFromTheProviderWithoutConsentId();
+    }
+
+    private void expectConsentOfTheRequest() {
+        outbound.expect(requestTo(CONSENT_REQUEST_URL.replace("CONSENT_REQUEST_ID", CONSENT_REQUEST_ID)))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
+                .andRespond(withSuccess("{\"consent_id\":\"consent-of-request\",\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
+    }
+
+    /** The provider (Keycloak) sends the PSU back with this session's state and nonce, and no consent_id. */
+    private void returnFromTheProviderWithoutConsentId() throws Exception {
+        String state = SessionData.getState(session);
+        String idToken = idToken(providerKey, null, CLIENT_ID, SessionData.getNonce(session), state);
+        mockMvc.perform(get("/main.html")
+                .param("code", CODE).param("id_token", idToken).param("state", state)
+                .session(session))
+                .andExpect(redirectedUrl("/main"));
+
+        outbound.verify();
+        assertEquals("consent-of-request", SessionData.getConsentId(session));
+        assertNull(SessionData.getAccessToken(session));
+    }
+
     private org.springframework.test.web.servlet.ResultActions callback(String idToken) throws Exception {
         return mockMvc.perform(get("/main.html")
                 .param("code", CODE).param("id_token", idToken).param("state", STATE)
@@ -233,6 +307,10 @@ class AuthorisationCallbackTest {
 
     /** An OBP-OIDC style id_token: the client is named in azp. */
     private static String idToken(RSAKey key, String consentId, String azp, String nonce) throws Exception {
+        return idToken(key, consentId, azp, nonce, STATE);
+    }
+
+    private static String idToken(RSAKey key, String consentId, String azp, String nonce, String state) throws Exception {
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(ISSUER)
                 .subject("psu")
@@ -241,7 +319,7 @@ class AuthorisationCallbackTest {
                 .claim("nonce", nonce)
                 .expirationTime(new Date(System.currentTimeMillis() + 300_000))
                 .claim("c_hash", halfHash(CODE))
-                .claim("s_hash", halfHash(STATE));
+                .claim("s_hash", halfHash(state));
         if (consentId != null) {
             claims.claim("consent_id", consentId);
         }

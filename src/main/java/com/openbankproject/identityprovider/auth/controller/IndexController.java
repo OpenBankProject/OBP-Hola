@@ -874,6 +874,9 @@ public class IndexController implements ServletContextAware {
                 consentRequestId = ((Map<String, String>) response).get("consent_request_id");
                 session.setAttribute("consent_request_id", consentRequestId);
                 session.setAttribute("consent_id", "None");
+                // The callback reads it from here: a provider that does not put consent_id in the
+                // id_token (Keycloak) is answered by asking OBP-API for this request's consent.
+                SessionData.setConsentRequestId(session, consentRequestId);
                 // The consent arrives with the id_token after the PSU approves this request; drop
                 // any consent an earlier flow left in the session so it cannot stand in for it.
                 SessionData.setConsentId(session, null);
@@ -1034,6 +1037,9 @@ public class IndexController implements ServletContextAware {
                 consentRequestId = ((Map<String, String>) response).get("consent_request_id");
                 session.setAttribute("consent_request_id", consentRequestId);
                 session.setAttribute("consent_id", "None");
+                // The callback reads it from here: a provider that does not put consent_id in the
+                // id_token (Keycloak) is answered by asking OBP-API for this request's consent.
+                SessionData.setConsentRequestId(session, consentRequestId);
                 // The consent arrives with the id_token after the PSU approves this request; drop
                 // any consent an earlier flow left in the session so it cannot stand in for it.
                 SessionData.setConsentId(session, null);
