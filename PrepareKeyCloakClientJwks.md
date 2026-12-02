@@ -76,11 +76,26 @@ blocked by https://github.com/keycloak/keycloak/issues/37066.
 - The PSU can log in at Keycloak and come back to Hola; Hola checks the `id_token` hashes and, as with
   every provider, never exchanges the code for the PSU's access token.
 
-## Not supported yet (TODO)
+## UK, OBP and OBP VRP consents
 
-UK Open Banking v3.1/v4.0.1, OBP and OBP VRP consents cannot be approved through Keycloak. With
-OBP-OIDC, the identity provider sends the PSU to Portal to approve the consent and then back to Hola;
-Keycloak has no such step, so the consent stays unapproved and data calls fail with
-`OBP-35005: Consent-Id is not in status AUTHORISED`. Closing this needs either Hola sending the PSU
-to Portal directly together with Portal accepting Hola as a return address, or a Keycloak extension
-that does the Portal step.
+With OBP-OIDC, the identity provider sends the PSU to Portal to approve the consent and then back to
+Hola. Keycloak has no such step of its own, so it needs the consent authenticator from
+`OBP-Keycloak-Provider` (`io.tesobe.consent`): added to the realm's browser flow ahead of the login form, it sends the PSU to Portal when the authorization request carries `consent_id` (UK) or
+`consent_request_id` (OBP, OBP VRP), comes back through `{issuer}/consent-callback`, reads the consent
+from OBP-API (`GET /obp/v7.0.0/oidc/consents/CONSENT_ID`, needs `CanGetOidcConsent`) and only logs the
+PSU in when OBP-API says it was approved and lodged by this client. Without it the consent stays
+unapproved and data calls fail with `OBP-35005: Consent-Id is not in status AUTHORISED`.
+
+Keycloak does not put `consent_id` in the `id_token`. For OBP and OBP VRP, Hola then asks OBP-API for the
+consent of the consent request it lodged (`GET /obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents`,
+with its own client-credentials token) and uses it once its status is approved.
+
+Behind nginx, raise `nginx.ingress.kubernetes.io/proxy-buffer-size` (for example `32k`) on the Keycloak
+ingress: Keycloak's response headers on the authorization endpoint can exceed the default buffer, and
+the browser then gets `502 Bad Gateway` ("upstream sent too big header" in the ingress log).
+
+Berlin Group needs these OBP-API properties for Hola, whichever identity provider is used:
+`psu_authentication_method=redirection`, `psu_authentication_method_sca_redirect_url` pointing at
+Portal's `/confirm-bg-consent-request?CONSENT_ID=PLACEHOLDER`, and the Portal consumer(s) listed in
+`sca_front_end_consumer_ids` (one entry per identity provider Portal logs in through). Hola does not
+sign Berlin Group requests, so `berlin_group_mandatory_headers` must not require the signing headers.

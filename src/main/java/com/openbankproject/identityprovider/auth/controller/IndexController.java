@@ -564,6 +564,18 @@ public class IndexController implements ServletContextAware {
                 model.addAttribute("errorMsg", "The consent in the id_token is not the consent this session lodged");
                 return "error";
             }
+            // OBP and VRP: the consent is created when the PSU answers the consent request Hola lodged.
+            // A provider that does not put it in the id_token (Keycloak) is asked through OBP-API
+            // instead, with Hola's own client-credentials token -- OBP-API only hands a consent
+            // request's consent to the client that lodged it.
+            String consentRequestId = SessionData.getConsentRequestId(session);
+            if (!ukFlow && StringUtils.isBlank(consentId) && StringUtils.isNotBlank(consentRequestId)) {
+                consentId = approvedConsentOfRequest(consentRequestId);
+                if (consentId == null) {
+                    model.addAttribute("errorMsg", "The consent request has not been approved");
+                    return "error";
+                }
+            }
             if (StringUtils.isNotBlank(consentId)) {
                 SessionData.setConsentId(session, consentId);
             }
@@ -1191,6 +1203,31 @@ public class IndexController implements ServletContextAware {
     // - https://www.rfc-editor.org/rfc/rfc6749.html
     // - https://datatracker.ietf.org/doc/html/rfc7523
     // Package-visible so OtherController can send the same token on Berlin Group consent reads.
+    /**
+     * The consent OBP-API made from a consent request this client lodged, once the PSU approved it.
+     * Null when it cannot be read or is not approved.
+     */
+    @SuppressWarnings("unchecked")
+    private String approvedConsentOfRequest(String consentRequestId) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(getClientCredentialsToken());
+            String url = getConsentByConsentRequestId.replace("CONSENT_REQUEST_ID", consentRequestId);
+            Map<String, Object> consent = restTemplate
+                    .exchange(url, HttpMethod.GET, new HttpEntity<>(headers), Map.class).getBody();
+            String status = consent == null ? null : String.valueOf(consent.get("status"));
+            if (status == null || !("ACCEPTED".equalsIgnoreCase(status) || "AUTHORISED".equalsIgnoreCase(status)
+                    || "VALID".equalsIgnoreCase(status))) {
+                logger.warn("Consent of request " + consentRequestId + " is " + status);
+                return null;
+            }
+            return (String) consent.get("consent_id");
+        } catch (Exception e) {
+            logger.warn("Could not read the consent of request " + consentRequestId + ": " + e.getMessage());
+            return null;
+        }
+    }
+
     String getClientCredentialsToken() throws ParseException, JOSEException {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);

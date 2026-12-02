@@ -15,6 +15,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -30,6 +33,11 @@ import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -52,6 +60,9 @@ class AuthorisationCallbackTest {
     private static final String CODE = "code-under-test";
     private static final String STATE = "state-under-test";
     private static final String NONCE = "nonce-under-test";
+    private static final String CONSENT_REQUEST_ID = "consent-request-under-test";
+    private static final String CONSENT_REQUEST_URL = "http://obp.test/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents";
+    private static final String CLIENT_TOKEN = "hola-client-credentials-token";
 
     private static RSAKey providerKey;
     private static RSAKey otherKey;
@@ -67,7 +78,7 @@ class AuthorisationCallbackTest {
     }
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         RestTemplate restTemplate = new RestTemplate();
         outbound = MockRestServiceServer.bindTo(restTemplate).build();
 
@@ -89,6 +100,9 @@ class AuthorisationCallbackTest {
         ReflectionTestUtils.setField(controller, "identityProviderConfig", identityProvider);
         ReflectionTestUtils.setField(controller, "clientId", CLIENT_ID);
         ReflectionTestUtils.setField(controller, "redirectUri", "http://hola.test/main.html");
+        ReflectionTestUtils.setField(controller, "getConsentByConsentRequestId", CONSENT_REQUEST_URL);
+        controller = Mockito.spy(controller);
+        Mockito.doReturn(CLIENT_TOKEN).when(controller).getClientCredentialsToken();
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         session = new MockHttpSession();
@@ -154,6 +168,61 @@ class AuthorisationCallbackTest {
         callback(idToken(providerKey, "another-consent", CLIENT_ID, NONCE)).andExpect(view().name("error"));
 
         assertEquals("lodged-consent", SessionData.getConsentId(session));
+    }
+
+    @Test
+    @DisplayName("an OBP id_token without consent_id is completed from the consent request, read with Hola's own token")
+    void consentOfTheRequestIsReadWhenTheProviderDoesNotEchoIt() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        SessionData.setConsentRequestId(session, CONSENT_REQUEST_ID);
+        outbound.expect(requestTo(CONSENT_REQUEST_URL.replace("CONSENT_REQUEST_ID", CONSENT_REQUEST_ID)))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
+                .andRespond(withSuccess("{\"consent_id\":\"consent-of-request\",\"status\":\"ACCEPTED\"}", MediaType.APPLICATION_JSON));
+
+        callback(idToken(providerKey, null, CLIENT_ID, NONCE)).andExpect(redirectedUrl("/main"));
+
+        outbound.verify();
+        assertEquals("consent-of-request", SessionData.getConsentId(session));
+        assertNull(SessionData.getAccessToken(session));
+    }
+
+    @Test
+    @DisplayName("a consent request the PSU has not approved gives no consent")
+    void unapprovedConsentRequestIsRefused() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        SessionData.setConsentRequestId(session, CONSENT_REQUEST_ID);
+        outbound.expect(requestTo(CONSENT_REQUEST_URL.replace("CONSENT_REQUEST_ID", CONSENT_REQUEST_ID)))
+                .andRespond(withSuccess("{\"consent_id\":\"consent-of-request\",\"status\":\"INITIATED\"}", MediaType.APPLICATION_JSON));
+
+        callback(idToken(providerKey, null, CLIENT_ID, NONCE)).andExpect(view().name("error"));
+
+        assertNull(SessionData.getConsentId(session));
+    }
+
+    @Test
+    @DisplayName("a consent request OBP-API cannot answer gives no consent")
+    void unreadableConsentRequestIsRefused() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        SessionData.setConsentRequestId(session, CONSENT_REQUEST_ID);
+        outbound.expect(requestTo(CONSENT_REQUEST_URL.replace("CONSENT_REQUEST_ID", CONSENT_REQUEST_ID)))
+                .andRespond(withServerError());
+
+        callback(idToken(providerKey, null, CLIENT_ID, NONCE)).andExpect(view().name("error"));
+
+        assertNull(SessionData.getConsentId(session));
+    }
+
+    @Test
+    @DisplayName("the id_token's consent_id is used as is, and the consent request is not looked up")
+    void consentFromTheIdTokenIsNotLookedUp() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        SessionData.setConsentRequestId(session, CONSENT_REQUEST_ID);
+
+        callback(idToken(providerKey, "consent-from-id-token", CLIENT_ID, NONCE)).andExpect(redirectedUrl("/main"));
+
+        outbound.verify();
+        assertEquals("consent-from-id-token", SessionData.getConsentId(session));
     }
 
     private org.springframework.test.web.servlet.ResultActions callback(String idToken) throws Exception {
