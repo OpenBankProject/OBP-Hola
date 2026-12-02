@@ -116,6 +116,40 @@ class IdentityProviderConfigTest {
         assertThrows(IllegalStateException.class, () -> configured("", rsaKey)); // default ES256
     }
 
+    @Test
+    @DisplayName("visitors arriving together while the provider is down make one discovery attempt, not one each")
+    void concurrentCallersShareOneFailedDiscovery() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        RestTemplate unreachable = org.mockito.Mockito.mock(RestTemplate.class);
+        org.mockito.Mockito.when(unreachable.getForObject(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(WellKnown.class))).thenAnswer(invocation -> {
+            attempts.incrementAndGet();
+            Thread.sleep(200); // a provider that takes its time to fail
+            throw new org.springframework.web.client.ResourceAccessException("connect timed out");
+        });
+        IdentityProviderConfig config = new IdentityProviderConfig();
+        ReflectionTestUtils.setField(config, "restTemplate", unreachable);
+        ReflectionTestUtils.setField(config, "wellKnownUrl", ISSUER + "/.well-known/openid-configuration");
+
+        int visitors = 6;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(visitors);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<Boolean>> answers = new java.util.ArrayList<>();
+        for (int i = 0; i < visitors; i++) {
+            answers.add(pool.submit(() -> {
+                start.await();
+                return config.isAvailable();
+            }));
+        }
+        start.countDown();
+        for (java.util.concurrent.Future<Boolean> answer : answers) {
+            assertFalse(answer.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+
+        assertEquals(1, attempts.get(), "the others must take the failure, not try again");
+    }
+
     private static IdentityProviderConfig configured(String clientSecret, String jwkPrivateKey) throws Exception {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer idp = MockRestServiceServer.bindTo(restTemplate).build();

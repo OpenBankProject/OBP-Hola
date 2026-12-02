@@ -73,7 +73,7 @@ public class IdentityProviderConfig {
 
     private JWK jwk;
 
-    private WellKnown openIDConfiguration;
+    private volatile WellKnown openIDConfiguration;
 
     private volatile long lastFailedFetch;
 
@@ -145,15 +145,27 @@ public class IdentityProviderConfig {
      * (a provider that was down then is picked up once it is up), or null while it cannot be read.
      */
     public WellKnown openIdConfigurationOrNull() {
-        if (openIDConfiguration == null && System.currentTimeMillis() - lastFailedFetch > RETRY_AFTER_MILLIS) {
-            try {
-                loadOpenIdConfiguration();
-            } catch (RuntimeException e) {
-                lastFailedFetch = System.currentTimeMillis();
-                log.warn("Cannot read the OpenID configuration of {} at {}: {}", id, wellKnownUrl, e.getMessage());
-            }
+        WellKnown loaded = openIDConfiguration;
+        if (loaded != null || !retryDue()) {
+            return loaded;
         }
-        return openIDConfiguration;
+        synchronized (this) {
+            // Checked again under the lock: visitors who queued behind a fetch that just failed take
+            // that failure instead of each trying again.
+            if (openIDConfiguration == null && retryDue()) {
+                try {
+                    loadOpenIdConfiguration();
+                } catch (RuntimeException e) {
+                    lastFailedFetch = System.currentTimeMillis();
+                    log.warn("Cannot read the OpenID configuration of {} at {}: {}", id, wellKnownUrl, e.getMessage());
+                }
+            }
+            return openIDConfiguration;
+        }
+    }
+
+    private boolean retryDue() {
+        return System.currentTimeMillis() - lastFailedFetch > RETRY_AFTER_MILLIS;
     }
 
     /** The provider's OpenID configuration; fails with a readable message when the provider is not reachable. */

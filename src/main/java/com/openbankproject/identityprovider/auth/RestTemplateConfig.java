@@ -69,6 +69,11 @@ public class RestTemplateConfig {
     private char[] trustStorePassword;
     @Value("${force_jws:}")
     private String forceJws;
+    /** Bounds on every outbound call, the identity providers' discovery documents included. */
+    @Value("${http_client.connect_timeout_ms:5000}")
+    private int connectTimeoutMillis = 5_000;
+    @Value("${http_client.read_timeout_ms:30000}")
+    private int readTimeoutMillis = 30_000;
 
     @Autowired
     private RequestResponseLogger requestResponseLogger;
@@ -101,6 +106,9 @@ public class RestTemplateConfig {
         }
 
         HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
+        factory.setConnectTimeout(connectTimeoutMillis);
+        factory.setConnectionRequestTimeout(connectTimeoutMillis);
+        factory.setReadTimeout(readTimeoutMillis);
         return new RestTemplate(factory);
     }
 

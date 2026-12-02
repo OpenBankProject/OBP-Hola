@@ -14,8 +14,12 @@ import java.util.List;
  * The identity providers the "Sign in with" dialog offers when the consent form is submitted, the way
  * Portal's login page does. The choice comes back with the form ({@link IdentityProviderChoiceInterceptor})
  * and sits in the session.
+ *
+ * Only IndexController renders the consent pages. Building the options asks each provider whether it
+ * is reachable, which may mean fetching its discovery document, so the advice is kept off the JSON
+ * calls and other controllers.
  */
-@ControllerAdvice
+@ControllerAdvice(assignableTypes = IndexController.class)
 public class IdentityProviderOptions {
 
     @Resource
