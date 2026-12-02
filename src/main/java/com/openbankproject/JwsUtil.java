@@ -16,6 +16,7 @@ import java.text.ParseException;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 
@@ -29,12 +30,19 @@ public class JwsUtil {
                                              String pem,
                                              String rebuiltDetachedPayload) {
         
-        // Check Signing Time
-        ZonedDateTime signingTime = ZonedDateTime.parse(sigT, DateTimeFormatter.ISO_ZONED_DATE_TIME);
-        ZonedDateTime verifyingTime = ZonedDateTime.now(ZoneOffset.UTC);
-        boolean criteriaOneFailed = signingTime.isAfter(verifyingTime.plusSeconds(2));
-        boolean criteriaTwoFailed = signingTime.plusSeconds(60).isBefore(verifyingTime);
-        boolean isSigningTimeOk = !criteriaOneFailed && !criteriaTwoFailed;
+        // Check Signing Time. A response without a readable sigT (an unsigned one has none) fails the
+        // check like a stale one, rather than throwing out of the HTTP client's response interceptor.
+        boolean isSigningTimeOk;
+        try {
+            ZonedDateTime signingTime = ZonedDateTime.parse(sigT, DateTimeFormatter.ISO_ZONED_DATE_TIME);
+            ZonedDateTime verifyingTime = ZonedDateTime.now(ZoneOffset.UTC);
+            boolean criteriaOneFailed = signingTime.isAfter(verifyingTime.plusSeconds(2));
+            boolean criteriaTwoFailed = signingTime.plusSeconds(60).isBefore(verifyingTime);
+            isSigningTimeOk = !criteriaOneFailed && !criteriaTwoFailed;
+        } catch (DateTimeParseException | NullPointerException e) {
+            logger.warn("JWS signing time (sigT) missing or unreadable: " + sigT);
+            isSigningTimeOk = false;
+        }
                 
         // Check HTTP Body
         String computedDigest = "SHA-256=" + computeDigest(httpBody);

@@ -107,6 +107,18 @@ class JwsUtilTest {
     }
 
     @Test
+    @DisplayName("a response without a signing time, or with one that is not a date, fails verification instead of throwing")
+    void missingSigningTime() throws Exception {
+        String jws = JwsUtil.createJwsSignature(key, signer.x5c(), "post", "/berlin-group/v1.3/consents", headers(), BODY);
+        String digest = JwsUtil.createDigestHeaderValue(BODY);
+        String payload = payload("post", "/berlin-group/v1.3/consents");
+
+        assertThat(JwsUtil.verifyJwsSignature("", BODY, jws, digest, pem(signer), payload)).isFalse();
+        assertThat(JwsUtil.verifyJwsSignature("yesterday", BODY, jws, digest, pem(signer), payload)).isFalse();
+        assertThat(JwsUtil.verifyJwsSignature(null, BODY, "", "", pem(signer), "")).isFalse();
+    }
+
+    @Test
     @DisplayName("the Digest header is SHA-256 of the body, base64, and is checked exactly")
     void digest() {
         assertThat(JwsUtil.computeDigest("")).isEqualTo("47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
