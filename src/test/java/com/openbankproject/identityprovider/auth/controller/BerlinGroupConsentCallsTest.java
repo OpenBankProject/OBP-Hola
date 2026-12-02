@@ -155,6 +155,48 @@ class BerlinGroupConsentCallsTest {
     }
 
     @Test
+    @DisplayName("every Berlin Group call says the PSU started it, with the browser's address as PSU-IP-Address")
+    void callsCarryThePsuIpAddress() throws Exception {
+        // Without the header OBP-API takes the call for access without the PSU and counts it against
+        // the consent's frequencyPerDay; with Hola's default of 4 the fifth click failed with OBP-10018.
+        String[][] calls = {
+                {"/account_bg", "getBerlinGroupAccountsUrl"},
+                {"/account_bg/" + ACCOUNT_ID, "getBerlinGroupAccountUrl"},
+                {"/balances_bg/account_id/" + ACCOUNT_ID, "getBerlinGroupBalanceUrl"},
+                {"/transactions_bg/account_id/" + ACCOUNT_ID, "getBerlinGroupTransactionsUrl"},
+                {"/initiate_payment_bg/DE02/Creditor/DE01/1/EUR", "initiatePaymentBerlinGroupUrl"},
+        };
+        for (String[] call : calls) {
+            obp.reset();
+            obp.expect(requestTo(url(call[1])))
+                    .andExpect(header("PSU-IP-Address", "203.0.113.7"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            mockMvc.perform(get(call[0]).session(session).with(request -> {
+                request.setRemoteAddr("203.0.113.7");
+                return request;
+            })).andExpect(status().isOk());
+            obp.verify();
+        }
+    }
+
+    @Test
+    @DisplayName("behind a proxy the PSU's address is the first X-Forwarded-For entry")
+    void psuIpAddressBehindAProxy() throws Exception {
+        obp.expect(requestTo(url("getBerlinGroupAccountsUrl")))
+                .andExpect(header("PSU-IP-Address", "198.51.100.4"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        mockMvc.perform(get("/account_bg").session(session)
+                .header("X-Forwarded-For", "198.51.100.4, 10.42.0.1")
+                .with(request -> {
+                    request.setRemoteAddr("10.42.0.9");
+                    return request;
+                })).andExpect(status().isOk());
+        obp.verify();
+    }
+
+    @Test
     @DisplayName("the transactions call asks for a bookingStatus, which the endpoint requires")
     void transactionsAskForBookingStatus() throws Exception {
         // Mandatory in the Berlin Group specification and enforced by OBP-API with no default:

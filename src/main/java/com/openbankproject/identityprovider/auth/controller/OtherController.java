@@ -16,8 +16,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
@@ -294,7 +298,35 @@ public class OtherController {
         headers.add("Consent-ID", SessionData.getConsentId(session));
         headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
+        String psuIpAddress = psuIpAddress();
+        if (psuIpAddress != null) {
+            headers.add("PSU-IP-Address", psuIpAddress);
+        }
         return headers;
+    }
+
+    /**
+     * The address of the browser that asked for this call. NextGenPSD2 has the TPP send PSU-IP-Address
+     * if and only if the PSU initiated the request, and every Berlin Group call Hola makes comes from
+     * the PSU pressing a button. Without it OBP-API takes the call for unattended access and counts it
+     * against the consent's frequencyPerDay, so a few clicks would end in OBP-10018.
+     */
+    private static String psuIpAddress() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes)) {
+            return null;
+        }
+        return psuIpAddress(((ServletRequestAttributes) attributes).getRequest());
+    }
+
+    /** The first X-Forwarded-For entry when Hola runs behind a proxy, else the peer address. */
+    static String psuIpAddress(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.trim().isEmpty()) {
+            return forwarded.split(",")[0].trim();
+        }
+        String remote = request.getRemoteAddr();
+        return remote == null || remote.isEmpty() ? null : remote;
     }
 
     private String clientCredentialsToken() {
