@@ -51,7 +51,7 @@ public class IdentityProviderConfig {
     /** The key the visitor's choice is stored under, and the value used in URLs and property names. */
     private String id = "default";
 
-    /** What the visitor sees in the "Sign in with" selector. */
+    /** What the visitor sees in the "Sign in with" dialog. */
     private String name = "OpenID Connect";
 
     private String wellKnownUrl = "http://localhost:9000/obp-oidc/.well-known/openid-configuration";

@@ -2,11 +2,8 @@ package com.openbankproject.identityprovider.auth.controller;
 
 import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
 import com.openbankproject.identityprovider.auth.IdentityProviders;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ControllerAdvice;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestParam;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpSession;
@@ -14,35 +11,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lets the visitor pick which identity provider to sign in with, the way Portal's login page does.
- * The choice sits in the session; every page lists the providers through {@link #identityProviderOptions}.
+ * The identity providers the "Sign in with" dialog offers when the consent form is submitted, the way
+ * Portal's login page does. The choice comes back with the form ({@link IdentityProviderChoiceInterceptor})
+ * and sits in the session.
  */
-@Controller
 @ControllerAdvice
-public class IdentityProviderSelectionController {
+public class IdentityProviderOptions {
 
     @Resource
     private IdentityProviders identityProviders;
 
-    /** Pick a provider, then go back to the page the visitor was on. */
-    @GetMapping("/idp/select")
-    public String select(@RequestParam("provider") String provider,
-                         @RequestParam(value = "return", required = false) String returnPath,
-                         HttpSession session) {
-        identityProviders.select(session, provider);
-        return "redirect:" + safeLocalPath(returnPath);
-    }
-
-    /** Only paths on this server: no scheme, no host, no protocol-relative or backslash tricks. */
-    public static String safeLocalPath(String path) {
-        if (path == null || !path.startsWith("/") || path.startsWith("//") || path.contains("\\")
-                || path.contains("\r") || path.contains("\n") || path.contains(":")) {
-            return "/";
-        }
-        return path;
-    }
-
-    /** The providers to offer; empty when there is only one, so that the pages show no selector. */
+    /** The providers to offer; empty when there is only one, so that the form is sent without asking. */
     @ModelAttribute("idpProviders")
     public List<Option> identityProviderOptions(HttpSession session) {
         List<Option> options = new ArrayList<>();

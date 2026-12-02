@@ -2,7 +2,7 @@
 
 The Open Bank Project *Hola App* is a reference implementation of the OAuth2 authentication and consent flow. It demonstrates and tests OBP authentication, consent creation and data access via OBP API. It supports UK, Berlin Group, and OBP styles. Hola is written in Java / Spring Boot.
 
-Hola App signs in with a standard OpenID Connect provider, selected by `oauth2.public_url`, or offers several and lets the user pick one with "Sign in with" (see [Several identity providers](#several-identity-providers)):
+Hola App signs in with a standard OpenID Connect provider, selected by `oauth2.public_url`, or offers several and asks the user which one to sign in with when they create a consent (see [Several identity providers](#several-identity-providers)):
 - **OBP-OIDC** (default) — the Open Bank Project's built-in OIDC provider
 - **Keycloak** — with [OBP-Keycloak-Provider](https://github.com/OpenBankProject/OBP-Keycloak-Provider); see [PrepareKeyCloakClientJwks.md](PrepareKeyCloakClientJwks.md)
 - other standard providers, such as [Ory Hydra](https://www.ory.sh/hydra)
@@ -83,7 +83,7 @@ Client setup, and which consent flows work through Keycloak, are described in [P
 
 ### Several identity providers
 
-To let the user choose, as Portal does, list the providers in `oauth2.providers` and give each its own settings under `oauth2.provider.<id>.`. The first one is the default. Every page then shows a "Sign in with" selector; the choice is kept in the session, so the consent, the sign-in, the return to `/main.html`, the data calls and the sign-out all use the same provider and its client. Each provider's client must have the redirect URI registered (it defaults to `oauth2.redirect_uri`). A provider that is down at startup is shown as unavailable and picked up once it answers.
+To let the user choose, as Portal does, list the providers in `oauth2.providers` and give each its own settings under `oauth2.provider.<id>.`. The first one is the default. When the user clicks Create Consent, Hola then asks "Sign in with" which provider to use, as Portal's login page does; the choice is sent with the form as `identity_provider` and kept in the session, so the consent, the sign-in, the return to `/main.html`, the data calls and the sign-out all use the same provider and its client. Each provider's client must have the redirect URI registered (it defaults to `oauth2.redirect_uri`). A provider that is down at startup is shown as unavailable and picked up once it answers.
 
 ```properties
 oauth2.providers=obp-oidc,keycloak

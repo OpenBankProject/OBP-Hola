@@ -2,7 +2,7 @@ package com.openbankproject.identityprovider.auth;
 
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
-import com.openbankproject.identityprovider.auth.controller.IdentityProviderSelectionController;
+import com.openbankproject.identityprovider.auth.controller.IdentityProviderOptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -157,40 +157,29 @@ class IdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("the selector only offers choices when there is more than one provider")
+    @DisplayName("the Sign in with dialog only offers choices when there is more than one provider")
     void selectorOptions() throws Exception {
         RestTemplate restTemplate = new RestTemplate();
         expectWellKnown(restTemplate, OIDC, KEYCLOAK);
-        IdentityProviderSelectionController controller = new IdentityProviderSelectionController();
+        IdentityProviderOptions controller = new IdentityProviderOptions();
         org.springframework.test.util.ReflectionTestUtils.setField(controller, "identityProviders",
                 new IdentityProviders(twoProviders(), restTemplate));
         MockHttpSession session = new MockHttpSession();
 
-        List<IdentityProviderSelectionController.Option> options = controller.identityProviderOptions(session);
+        List<IdentityProviderOptions.Option> options = controller.identityProviderOptions(session);
         assertEquals(2, options.size());
         assertTrue(options.get(0).isSelected());
         assertTrue(options.get(0).isAvailable());
 
-        assertEquals("redirect:/index_uk4", controller.select("keycloak", "/index_uk4", session));
+        assertTrue(((IdentityProviders) org.springframework.test.util.ReflectionTestUtils.getField(controller, "identityProviders"))
+                .select(session, "keycloak"));
         options = controller.identityProviderOptions(session);
         assertFalse(options.get(0).isSelected());
         assertTrue(options.get(1).isSelected());
 
-        IdentityProviderSelectionController single = new IdentityProviderSelectionController();
+        IdentityProviderOptions single = new IdentityProviderOptions();
         org.springframework.test.util.ReflectionTestUtils.setField(single, "identityProviders",
                 new IdentityProviders(Collections.singletonList(new IdentityProviderConfig())));
         assertTrue(single.identityProviderOptions(session).isEmpty());
-    }
-
-    @Test
-    @DisplayName("after choosing, only a path on this server is ever redirected to")
-    void returnPathIsLocal() {
-        assertEquals("/index_uk4", IdentityProviderSelectionController.safeLocalPath("/index_uk4"));
-        assertEquals("/", IdentityProviderSelectionController.safeLocalPath(null));
-        assertEquals("/", IdentityProviderSelectionController.safeLocalPath("https://evil.example/"));
-        assertEquals("/", IdentityProviderSelectionController.safeLocalPath("//evil.example/"));
-        assertEquals("/", IdentityProviderSelectionController.safeLocalPath("/\\evil.example"));
-        assertEquals("/", IdentityProviderSelectionController.safeLocalPath("/x\r\nSet-Cookie: a=b"));
-        assertEquals("/", IdentityProviderSelectionController.safeLocalPath("index"));
     }
 }
