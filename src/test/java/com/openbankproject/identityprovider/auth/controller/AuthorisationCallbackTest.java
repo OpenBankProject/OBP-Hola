@@ -278,6 +278,71 @@ class AuthorisationCallbackTest {
         returnFromTheProviderWithoutConsentId();
     }
 
+    @Test
+    @DisplayName("a consent callback without this session's state is refused and changes nothing")
+    void consentCallbackWithoutStateIsRefused() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        SessionData.setConsentRequestId(session, CONSENT_REQUEST_ID);
+        SessionData.setConsentId(session, "the-psus-consent");
+
+        consentCallback("attackers-consent", null).andExpect(view().name("error"));
+        consentCallback("attackers-consent", "another-state").andExpect(view().name("error"));
+
+        outbound.verify();
+        assertEquals("the-psus-consent", SessionData.getConsentId(session));
+    }
+
+    @Test
+    @DisplayName("a UK consent callback naming a consent other than the one lodged is refused")
+    void ukConsentCallbackCannotSwapTheConsent() throws Exception {
+        SessionData.setApiStandard(session, "UKOpenBankingV401");
+        SessionData.setConsentId(session, "lodged-consent");
+
+        consentCallback("another-consent", STATE).andExpect(view().name("error"));
+        assertEquals("lodged-consent", SessionData.getConsentId(session));
+
+        consentCallback("lodged-consent", STATE).andExpect(redirectedUrl("/main"));
+        assertEquals("lodged-consent", SessionData.getConsentId(session));
+    }
+
+    @Test
+    @DisplayName("an OBP consent callback is accepted only for the consent OBP-API made from this session's request")
+    void obpConsentCallbackMustBeTheConsentOfTheRequest() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        SessionData.setConsentRequestId(session, CONSENT_REQUEST_ID);
+        expectConsentOfTheRequest();
+        consentCallback("attackers-consent", STATE).andExpect(view().name("error"));
+        outbound.verify();
+        assertNull(SessionData.getConsentId(session));
+
+        outbound.reset();
+        expectConsentOfTheRequest();
+        consentCallback("consent-of-request", STATE).andExpect(redirectedUrl("/main"));
+        outbound.verify();
+        assertEquals("consent-of-request", SessionData.getConsentId(session));
+    }
+
+    @Test
+    @DisplayName("an OBP consent callback in a session that lodged no consent request is refused")
+    void obpConsentCallbackWithoutAConsentRequestIsRefused() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+
+        consentCallback("some-consent", STATE).andExpect(view().name("error"));
+
+        outbound.verify();
+        assertNull(SessionData.getConsentId(session));
+    }
+
+    /** The legacy return from OBP-OIDC: consent_status and consent_id, and the state Hola sent. */
+    private org.springframework.test.web.servlet.ResultActions consentCallback(String consentId, String state) throws Exception {
+        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request = get("/main.html")
+                .param("consent_status", "ACCEPTED").param("consent_id", consentId).session(session);
+        if (state != null) {
+            request.param("state", state);
+        }
+        return mockMvc.perform(request);
+    }
+
     private void expectConsentOfTheRequest() {
         outbound.expect(requestTo(CONSENT_REQUEST_URL.replace("CONSENT_REQUEST_ID", CONSENT_REQUEST_ID)))
                 .andExpect(method(HttpMethod.GET))

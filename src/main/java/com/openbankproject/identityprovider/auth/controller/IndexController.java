@@ -610,9 +610,30 @@ public class IndexController implements ServletContextAware {
             return "error";
         }
 
-        if (state != null && !state.equals(SessionData.getState(session))) {
+        // Everything here arrives through the browser. OBP-OIDC always returns the state Hola sent with
+        // the authorization request, so a callback without this session's state was not started by
+        // this session -- a crafted link must not be able to swap the consent the data calls present.
+        if (state == null || !state.equals(SessionData.getState(session))) {
             model.addAttribute("errorMsg", "The request parameter [state] is not correct!");
             return "error";
+        }
+        // The same rule as the code callback: the consent must be the one this session lodged. UK
+        // flows hold it already; OBP and VRP lodged a consent request, and OBP-API (asked with Hola's
+        // own client token) says which consent the PSU's approval of it produced.
+        String apiStandard = SessionData.getApiStandard(session);
+        boolean ukFlow = "UKOpenBanking".equals(apiStandard) || "UKOpenBankingV401".equals(apiStandard);
+        if (ukFlow) {
+            if (!consentId.equals(SessionData.getConsentId(session))) {
+                model.addAttribute("errorMsg", "The consent returned is not the consent this session lodged");
+                return "error";
+            }
+        } else {
+            String consentRequestId = SessionData.getConsentRequestId(session);
+            if (StringUtils.isBlank(consentRequestId)
+                    || !consentId.equals(approvedConsentOfRequest(consentRequestId))) {
+                model.addAttribute("errorMsg", "The consent returned is not the consent of the request this session lodged");
+                return "error";
+            }
         }
 
         SessionData.setConsentId(session, consentId);
