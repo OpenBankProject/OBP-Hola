@@ -1,5 +1,7 @@
 package com.openbankproject.health;
 
+import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
+import com.openbankproject.identityprovider.auth.IdentityProviders;
 import com.openbankproject.identityprovider.auth.VO.WellKnown;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,18 +48,15 @@ public class HealthCheckRegistry {
     @Value("${obp.base_url}")
     private String obpBaseUrl;
 
-    @Value("${oauth2.public_url:http://localhost:9000/obp-oidc}/.well-known/openid-configuration")
-    private String wellKnownUrl;
-
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
 
     /**
-     * The document ObpOidcConfig fetched once at startup. Every consent flow runs off that
-     * snapshot, so /status reports on it rather than only on whether the endpoint answers now.
+     * Every identity provider's OpenID configuration is fetched once and every consent flow runs off
+     * that snapshot, so /status reports on it rather than only on whether the endpoint answers now.
      */
     @Autowired(required = false)
-    private WellKnown openIDConfiguration;
+    private IdentityProviders identityProviders;
 
     public HealthCheckRegistry() {
         snapshots.put(OBP_API, HealthCheckSnapshot.unknown(OBP_API, CHECK_INTERVAL_MS, false));
@@ -99,6 +98,17 @@ public class HealthCheckRegistry {
     }
 
     private void checkOidc() {
+        if (identityProviders == null) {
+            return;
+        }
+        for (IdentityProviderConfig provider : identityProviders.all()) {
+            checkOidc(provider, identityProviders.isChoice() ? OBP_OIDC + " (" + provider.getName() + ")" : OBP_OIDC);
+        }
+    }
+
+    private void checkOidc(IdentityProviderConfig provider, String service) {
+        String wellKnownUrl = provider.getWellKnownUrl();
+        WellKnown openIDConfiguration = provider.openIdConfigurationOrNull();
         Map<String, String> details = new LinkedHashMap<>();
         details.put("wellKnownUrl", wellKnownUrl);
         if (openIDConfiguration != null) {
@@ -109,19 +119,18 @@ public class HealthCheckRegistry {
 
         HttpProbe probe = probe(wellKnownUrl);
         if (probe.status != HealthCheckSnapshot.Status.healthy) {
-            record(OBP_OIDC, probe.status, probe.ms, probe.error, details);
+            record(service, probe.status, probe.ms, probe.error, details);
             return;
         }
-        // Reachable now is not the same as loaded at startup: if the fetch in ObpOidcConfig's
-        // @PostConstruct failed, Hola is running without an authorization endpoint and no consent
-        // flow can start, however healthy the endpoint looks from here.
+        // Reachable now is not the same as loaded: if the fetch of the OpenID configuration failed,
+        // Hola has no authorization endpoint for this provider and no consent flow can start with it,
+        // however healthy the endpoint looks from here.
         if (openIDConfiguration == null || openIDConfiguration.getAuthorizationEndpoint() == null) {
-            record(OBP_OIDC, HealthCheckSnapshot.Status.unhealthy, probe.ms,
-                    "reachable, but no OIDC configuration was loaded at startup — restart Hola once OBP-OIDC is up",
-                    details);
+            record(service, HealthCheckSnapshot.Status.unhealthy, probe.ms,
+                    "reachable, but no OIDC configuration could be loaded", details);
             return;
         }
-        record(OBP_OIDC, HealthCheckSnapshot.Status.healthy, probe.ms, null, details);
+        record(service, HealthCheckSnapshot.Status.healthy, probe.ms, null, details);
     }
 
     private void checkRedis() {

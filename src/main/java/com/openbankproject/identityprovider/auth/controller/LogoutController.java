@@ -1,6 +1,7 @@
 package com.openbankproject.identityprovider.auth.controller;
 
 import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
+import com.openbankproject.identityprovider.auth.IdentityProviders;
 import com.openbankproject.identityprovider.auth.VO.SessionData;
 import com.openbankproject.identityprovider.auth.VO.WellKnown;
 import org.apache.commons.lang3.StringUtils;
@@ -24,21 +25,18 @@ import java.util.Map;
 @Controller
 public class LogoutController {
 
-    @Value("${oauth2.redirect_uri}")
-    private String redirectUri;
-
-    @Value("${oauth2.client_id}")
-    private String clientId;
-
-    @Resource
-    private WellKnown openIDConfiguration;
     @Resource
     private RestTemplate restTemplate;
     @Resource
-    private IdentityProviderConfig identityProviderConfig;
+    private IdentityProviders identityProviders;
 
     @GetMapping("/logout")
     public String logout(HttpSession session) throws UnsupportedEncodingException {
+        // the provider the visitor signed in with, read before the session is gone
+        final IdentityProviderConfig identityProviderConfig = identityProviders.current(session);
+        final String redirectUri = identityProviderConfig.getRedirectUri();
+        final String clientId = identityProviderConfig.getClientId();
+        final WellKnown openIDConfiguration = identityProviderConfig.wellKnown();
         String encodeRedirectUri = URLEncoder.encode(redirectUri, "UTF-8");
         final String idToken = SessionData.getIdToken(session);
         final String state = SessionData.getState(session);

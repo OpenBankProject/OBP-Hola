@@ -52,7 +52,11 @@ class UkConsentCallsTest {
 
         OtherController controller = new OtherController();
         ReflectionTestUtils.setField(controller, "restTemplate", restTemplate);
-        ReflectionTestUtils.setField(controller, "consumerKey", CONSUMER_KEY);
+        com.openbankproject.identityprovider.auth.IdentityProviderConfig identityProvider =
+                new com.openbankproject.identityprovider.auth.IdentityProviderConfig();
+        ReflectionTestUtils.setField(identityProvider, "clientId", CONSUMER_KEY);
+        ReflectionTestUtils.setField(controller, "identityProviders", new com.openbankproject.identityprovider.auth.IdentityProviders(
+                java.util.Collections.singletonList(identityProvider)));
         IndexController tokens = mock(IndexController.class);
         when(tokens.getClientCredentialsToken()).thenReturn(CLIENT_TOKEN);
         ReflectionTestUtils.setField(controller, "indexController", tokens);

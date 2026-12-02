@@ -1,5 +1,7 @@
 package com.openbankproject.identityprovider.auth.controller;
 
+import com.openbankproject.identityprovider.auth.IdentityProviders;
+
 import com.openbankproject.identityprovider.auth.VO.AccountDataValue;
 import com.openbankproject.identityprovider.auth.VO.SessionData;
 import com.openbankproject.model.*;
@@ -115,8 +117,13 @@ public class OtherController {
     @Value("${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/ACCOUNT/transaction-requests")
     private String makePaymentAccountObp;
 
-    @Value("${oauth2.client_id}")
-    private String consumerKey;
+    @Resource
+    private IdentityProviders identityProviders;
+
+    /** The client id of the identity provider the visitor signed in with. */
+    private String consumerKey() {
+        return identityProviders.current().getClientId();
+    }
 
     @Resource
     private IndexController indexController;
@@ -151,7 +158,7 @@ public class OtherController {
     private HttpHeaders ukConsentHeaders(HttpSession session) {
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", SessionData.getConsentId(session));
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         return headers;
     }
@@ -285,7 +292,7 @@ public class OtherController {
     private HttpHeaders bgConsentHeaders(HttpSession session) {
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-ID", SessionData.getConsentId(session));
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         return headers;
     }
@@ -393,7 +400,7 @@ public class OtherController {
         String bankId = SessionData.getBankId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
         logger.debug("Consent-Id: " + consentId);
@@ -407,7 +414,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -423,7 +430,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -438,7 +445,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -454,7 +461,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -479,7 +486,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -527,7 +534,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -576,7 +583,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
@@ -618,7 +625,7 @@ public class OtherController {
         String bankId = SessionData.getBankId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
         logger.debug("Consent-Id: " + consentId);
@@ -632,7 +639,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
         logger.debug("Consent-Id: " + consentId);
@@ -646,7 +653,7 @@ public class OtherController {
         String consentId = SessionData.getConsentId(session);
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", consentId);
-        headers.add("Consumer-Key", consumerKey);
+        headers.add("Consumer-Key", consumerKey());
         headers.setBearerAuth(clientCredentialsToken());
         HttpEntity<String> entity = new HttpEntity<>(headers);
         logger.debug("Consent-Id: " + consentId);

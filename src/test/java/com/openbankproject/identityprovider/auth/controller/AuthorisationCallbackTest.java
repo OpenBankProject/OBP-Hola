@@ -9,6 +9,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
+import com.openbankproject.identityprovider.auth.IdentityProviders;
 import com.openbankproject.identityprovider.auth.VO.SessionData;
 import com.openbankproject.identityprovider.auth.VO.WellKnown;
 import org.junit.jupiter.api.BeforeAll;
@@ -88,6 +89,7 @@ class AuthorisationCallbackTest {
 
         IdentityProviderConfig identityProvider = new IdentityProviderConfig();
         ReflectionTestUtils.setField(identityProvider, "clientId", CLIENT_ID);
+        ReflectionTestUtils.setField(identityProvider, "redirectUri", "http://hola.test/main.html");
         ReflectionTestUtils.setField(identityProvider, "clientSecret", "test-client-secret");
         ReflectionTestUtils.setField(identityProvider, "openIDConfiguration", wellKnown);
         ReflectionTestUtils.setField(identityProvider, "restTemplate", restTemplate);
@@ -96,10 +98,8 @@ class AuthorisationCallbackTest {
 
         IndexController controller = new IndexController();
         ReflectionTestUtils.setField(controller, "restTemplate", restTemplate);
-        ReflectionTestUtils.setField(controller, "openIDConfiguration", wellKnown);
-        ReflectionTestUtils.setField(controller, "identityProviderConfig", identityProvider);
-        ReflectionTestUtils.setField(controller, "clientId", CLIENT_ID);
-        ReflectionTestUtils.setField(controller, "redirectUri", "http://hola.test/main.html");
+        ReflectionTestUtils.setField(controller, "identityProviders",
+                new IdentityProviders(java.util.Collections.singletonList(identityProvider)));
         ReflectionTestUtils.setField(controller, "getConsentByConsentRequestId", CONSENT_REQUEST_URL);
         controller = Mockito.spy(controller);
         Mockito.doReturn(CLIENT_TOKEN).when(controller).getClientCredentialsToken();

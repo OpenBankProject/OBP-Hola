@@ -1,6 +1,7 @@
 package com.openbankproject.identityprovider.auth.controller;
 
 import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
+import com.openbankproject.identityprovider.auth.IdentityProviders;
 import com.openbankproject.identityprovider.auth.VO.SessionData;
 import com.openbankproject.identityprovider.auth.VO.WellKnown;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,11 +59,13 @@ class BerlinGroupConsentInfoTest {
 
         IndexController controller = new IndexController();
         ReflectionTestUtils.setField(controller, "restTemplate", restTemplate);
-        ReflectionTestUtils.setField(controller, "openIDConfiguration", wellKnown);
-        ReflectionTestUtils.setField(controller, "clientId", "test-client-id");
         IdentityProviderConfig identityProvider = new IdentityProviderConfig();
         ReflectionTestUtils.setField(identityProvider, "clientSecret", "test-client-secret");
-        ReflectionTestUtils.setField(controller, "identityProviderConfig", identityProvider);
+        ReflectionTestUtils.setField(identityProvider, "clientId", "test-client-id");
+        ReflectionTestUtils.setField(identityProvider, "redirectUri", "http://hola.test/main.html");
+        ReflectionTestUtils.setField(identityProvider, "openIDConfiguration", wellKnown);
+        ReflectionTestUtils.setField(controller, "identityProviders",
+                new IdentityProviders(java.util.Collections.singletonList(identityProvider)));
         ReflectionTestUtils.setField(controller, "getConsentInformationBerlinGroup",
                 BASE + "/berlin-group/v1.3/consents/CONSENT_ID");
 

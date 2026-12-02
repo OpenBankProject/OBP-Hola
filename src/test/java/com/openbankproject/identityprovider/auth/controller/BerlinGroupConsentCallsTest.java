@@ -1,5 +1,8 @@
 package com.openbankproject.identityprovider.auth.controller;
 
+import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
+import com.openbankproject.identityprovider.auth.IdentityProviders;
+
 import com.openbankproject.identityprovider.auth.VO.SessionData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,7 +76,10 @@ class BerlinGroupConsentCallsTest {
 
         OtherController controller = new OtherController();
         ReflectionTestUtils.setField(controller, "restTemplate", restTemplate);
-        ReflectionTestUtils.setField(controller, "consumerKey", CONSUMER_KEY);
+        IdentityProviderConfig identityProvider = new IdentityProviderConfig();
+        ReflectionTestUtils.setField(identityProvider, "clientId", CONSUMER_KEY);
+        ReflectionTestUtils.setField(controller, "identityProviders",
+                new IdentityProviders(java.util.Collections.singletonList(identityProvider)));
         IndexController tokens = mock(IndexController.class);
         try {
             when(tokens.getClientCredentialsToken()).thenReturn(CLIENT_TOKEN);

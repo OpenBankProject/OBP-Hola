@@ -6,6 +6,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import com.openbankproject.RedisService;
 import com.openbankproject.identityprovider.auth.IdentityProviderConfig;
+import com.openbankproject.identityprovider.auth.IdentityProviders;
 import com.openbankproject.identityprovider.auth.VO.*;
 import com.openbankproject.identityprovider.auth.util.PKCEUtil;
 import com.openbankproject.model.*;
@@ -56,11 +57,6 @@ public class IndexController implements ServletContextAware {
     @Value("openid,offline,${oauth2.client_scope}")
     private LinkedHashSet<String> allScopes;
 
-    @Value("${oauth2.redirect_uri}")
-    private String redirectUri;
-    @Value("${oauth2.client_id}")
-    private String clientId;
-
     @Value("${obp.base_url:#}")
     private String obpBaseUrl;
     @Value("${obp.base_url}/obp/v5.1.0/banks")
@@ -105,9 +101,12 @@ public class IndexController implements ServletContextAware {
     @Resource
     private RestTemplate restTemplate;
     @Resource
-    private WellKnown openIDConfiguration;
-    @Resource
-    private IdentityProviderConfig identityProviderConfig;
+    private IdentityProviders identityProviders;
+
+    /** The identity provider the visitor chose; the default one before a choice. */
+    private IdentityProviderConfig idp() {
+        return identityProviders.current();
+    }
 
     /**
      * initiate global variable
@@ -349,7 +348,7 @@ public class IndexController implements ServletContextAware {
             }
             //{"client_id", "bank_id", "consent_id", "response_type=code", "scope", "redirect_uri", "state"})
             Map<String, String> queryParam = new LinkedHashMap<>();
-            queryParam.put("client_id", clientId);
+            queryParam.put("client_id", idp().getClientId());
             queryParam.put("response_type", "code+id_token");
             // include OBP scopes, add OAuth2 and OIDC related scope: "openid" and "offline"
             consents = ArrayUtils.addAll(new String[]{"openid", "offline"}, consents);
@@ -359,7 +358,7 @@ public class IndexController implements ServletContextAware {
                     .collect(Collectors.joining("+"));
 
             queryParam.put("scope", scope);
-            String encodeRedirectUri = URLEncoder.encode(redirectUri, "UTF-8");
+            String encodeRedirectUri = URLEncoder.encode(idp().getRedirectUri(), "UTF-8");
             queryParam.put("redirect_uri", encodeRedirectUri);
             final String state = UUID.randomUUID().toString();
             final String nonce = UUID.randomUUID().toString();
@@ -386,10 +385,10 @@ public class IndexController implements ServletContextAware {
             queryParam.put("code_challenge_method", "S256");
             queryParam.put("code_challenge", codeChallenge);
             // With private_key_jwt, also send every authorization parameter as a signed request object
-            identityProviderConfig.addRequestObject(queryParam);
+            idp().addRequestObject(queryParam);
 
             String queryParamStr = queryParam.entrySet().stream().map(it -> it.getKey() + "=" + it.getValue()).collect(Collectors.joining("&"));
-            String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
+            String authorizationEndpoint = idp().wellKnown().getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
 
@@ -445,7 +444,7 @@ public class IndexController implements ServletContextAware {
             }
             //{"client_id", "bank_id", "consent_id", "response_type=code", "scope", "redirect_uri", "state"})
             Map<String, String> queryParam = new LinkedHashMap<>();
-            queryParam.put("client_id", clientId);
+            queryParam.put("client_id", idp().getClientId());
             queryParam.put("response_type", "code+id_token");
             // include OBP scopes, add OAuth2 and OIDC related scope: "openid" and "offline"
             consents = ArrayUtils.addAll(new String[]{"openid", "offline"}, consents);
@@ -455,7 +454,7 @@ public class IndexController implements ServletContextAware {
                     .collect(Collectors.joining("+"));
 
             queryParam.put("scope", scope);
-            String encodeRedirectUri = URLEncoder.encode(redirectUri, "UTF-8");
+            String encodeRedirectUri = URLEncoder.encode(idp().getRedirectUri(), "UTF-8");
             queryParam.put("redirect_uri", encodeRedirectUri);
             final String state = UUID.randomUUID().toString();
             final String nonce = UUID.randomUUID().toString();
@@ -483,10 +482,10 @@ public class IndexController implements ServletContextAware {
             queryParam.put("code_challenge_method", "S256");
             queryParam.put("code_challenge", codeChallenge);
             // With private_key_jwt, also send every authorization parameter as a signed request object
-            identityProviderConfig.addRequestObject(queryParam);
+            idp().addRequestObject(queryParam);
 
             String queryParamStr = queryParam.entrySet().stream().map(it -> it.getKey() + "=" + it.getValue()).collect(Collectors.joining("&"));
-            String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
+            String authorizationEndpoint = idp().wellKnown().getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
 
@@ -529,7 +528,7 @@ public class IndexController implements ServletContextAware {
             // which consent the data calls present.
             final JWTClaimsSet idTokenJwtJWTClaims;
             try {
-                idTokenJwtJWTClaims = identityProviderConfig.verifyIdToken(idToken, SessionData.getNonce(session));
+                idTokenJwtJWTClaims = idp().verifyIdToken(idToken, SessionData.getNonce(session));
             } catch (IllegalArgumentException e) {
                 logger.warn("id_token refused: " + e.getMessage());
                 model.addAttribute("errorMsg", "The id_token could not be verified: " + e.getMessage());
@@ -684,7 +683,7 @@ public class IndexController implements ServletContextAware {
                     // the application, and it is never the PSU's token.
                     HttpHeaders ukConsentHeaders = new HttpHeaders();
                     ukConsentHeaders.add("Consent-Id", ukConsentId);
-                    ukConsentHeaders.add("Consumer-Key", clientId);
+                    ukConsentHeaders.add("Consumer-Key", idp().getClientId());
                     ukConsentHeaders.setBearerAuth(getClientCredentialsToken());
                     HttpEntity<String> ukConsentEntity = new HttpEntity<>(ukConsentHeaders);
                     ResponseEntity<Map> ukConsentResponse = restTemplate.exchange(
@@ -754,8 +753,8 @@ public class IndexController implements ServletContextAware {
             // and Portal's SCA confirmation flow reads TPP-Redirect-URI back out of it to send the
             // browser here once the consent is ACCEPTED, so main() (params="!code") can render it
             // straight out of session — no OAuth code/token round-trip needed for Berlin Group.
-            headers.add("TPP-Redirect-URI", redirectUri);
-            headers.add("TPP-Nok-Redirect-URI", redirectUri);
+            headers.add("TPP-Redirect-URI", idp().getRedirectUri());
+            headers.add("TPP-Nok-Redirect-URI", idp().getRedirectUri());
             String recurringIndicator = recurring_indicator;
             String expirationDateTime = convertTimeFormat(expiration_time);
             // Berlin Group's `validUntil` is validated server-side as a plain yyyy-MM-dd date,
@@ -888,7 +887,7 @@ public class IndexController implements ServletContextAware {
 
             //{"client_id", "bank_id", "consent_id", "response_type=code", "scope", "redirect_uri", "state"})
             Map<String, String> queryParam = new LinkedHashMap<>();
-            queryParam.put("client_id", clientId);
+            queryParam.put("client_id", idp().getClientId());
             queryParam.put("response_type", "code+id_token");
             // include OBP scopes, add OAuth2 and OIDC related scope: "openid" and "offline"
             String scope = Stream.of(new String[]{"openid", "offline"})
@@ -897,7 +896,7 @@ public class IndexController implements ServletContextAware {
                     .collect(Collectors.joining("+"));
 
             queryParam.put("scope", scope);
-            String encodeRedirectUri = URLEncoder.encode(redirectUri, "UTF-8");
+            String encodeRedirectUri = URLEncoder.encode(idp().getRedirectUri(), "UTF-8");
             queryParam.put("redirect_uri", encodeRedirectUri);
             final String state = UUID.randomUUID().toString();
             final String nonce = UUID.randomUUID().toString();
@@ -926,10 +925,10 @@ public class IndexController implements ServletContextAware {
             queryParam.put("code_challenge_method", "S256");
             queryParam.put("code_challenge", codeChallenge);
             // With private_key_jwt, also send every authorization parameter as a signed request object
-            identityProviderConfig.addRequestObject(queryParam);
+            idp().addRequestObject(queryParam);
 
             String queryParamStr = queryParam.entrySet().stream().map(it -> it.getKey() + "=" + it.getValue()).collect(Collectors.joining("&"));
-            String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
+            String authorizationEndpoint = idp().wellKnown().getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
 
@@ -1048,7 +1047,7 @@ public class IndexController implements ServletContextAware {
 
             //{"client_id", "bank_id", "consent_id", "response_type=code", "scope", "redirect_uri", "state"})
             Map<String, String> queryParam = new LinkedHashMap<>();
-            queryParam.put("client_id", clientId);
+            queryParam.put("client_id", idp().getClientId());
             queryParam.put("response_type", "code+id_token");
             // include OBP scopes, add OAuth2 and OIDC related scope: "openid" and "offline"
             String scope = Stream.of(new String[]{"openid", "offline"})
@@ -1057,7 +1056,7 @@ public class IndexController implements ServletContextAware {
                     .collect(Collectors.joining("+"));
 
             queryParam.put("scope", scope);
-            String encodeRedirectUri = URLEncoder.encode(redirectUri, "UTF-8");
+            String encodeRedirectUri = URLEncoder.encode(idp().getRedirectUri(), "UTF-8");
             queryParam.put("redirect_uri", encodeRedirectUri);
             final String state = UUID.randomUUID().toString();
             final String nonce = UUID.randomUUID().toString();
@@ -1085,10 +1084,10 @@ public class IndexController implements ServletContextAware {
             queryParam.put("code_challenge_method", "S256");
             queryParam.put("code_challenge", codeChallenge);
             // With private_key_jwt, also send every authorization parameter as a signed request object
-            identityProviderConfig.addRequestObject(queryParam);
+            idp().addRequestObject(queryParam);
 
             String queryParamStr = queryParam.entrySet().stream().map(it -> it.getKey() + "=" + it.getValue()).collect(Collectors.joining("&"));
-            String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
+            String authorizationEndpoint = idp().wellKnown().getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
 
@@ -1120,7 +1119,7 @@ public class IndexController implements ServletContextAware {
 
             //{"client_id", "bank_id", "consent_id", "response_type=code", "scope", "redirect_uri", "state"})
             Map<String, String> queryParam = new LinkedHashMap<>();
-            queryParam.put("client_id", clientId);
+            queryParam.put("client_id", idp().getClientId());
             queryParam.put("response_type", "code+id_token");
             // include OBP scopes, add OAuth2 and OIDC related scope: "openid" and "offline"
             String scope = Stream.of(ArrayUtils.addAll(new String[]{"openid", "offline"}))
@@ -1131,7 +1130,7 @@ public class IndexController implements ServletContextAware {
             queryParam.put("scope", scope);
             
             
-            String encodeRedirectUri = URLEncoder.encode(redirectUri, "UTF-8");
+            String encodeRedirectUri = URLEncoder.encode(idp().getRedirectUri(), "UTF-8");
             queryParam.put("redirect_uri", encodeRedirectUri);
             final String state = UUID.randomUUID().toString();
             final String nonce = UUID.randomUUID().toString();
@@ -1153,10 +1152,10 @@ public class IndexController implements ServletContextAware {
             queryParam.put("code_challenge_method", "S256");
             queryParam.put("code_challenge", codeChallenge);
             // With private_key_jwt, also send every authorization parameter as a signed request object
-            identityProviderConfig.addRequestObject(queryParam);
+            idp().addRequestObject(queryParam);
 
             String queryParamStr = queryParam.entrySet().stream().map(it -> it.getKey() + "=" + it.getValue()).collect(Collectors.joining("&"));
-            String authorizationEndpoint = openIDConfiguration.getAuthorizationEndpoint();
+            String authorizationEndpoint = idp().wellKnown().getAuthorizationEndpoint();
             String redirectUrl = "redirect:" + authorizationEndpoint + "?" + queryParamStr;
 
 
@@ -1233,10 +1232,10 @@ public class IndexController implements ServletContextAware {
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
         MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
         body.add("grant_type", "client_credentials");
-        body.add("client_id", clientId);
-        identityProviderConfig.addClientAuthentication(body);
+        body.add("client_id", idp().getClientId());
+        idp().addClientAuthentication(body);
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(body, headers);
-        String tokenEndpoint = openIDConfiguration.getTokenEndpoint();
+        String tokenEndpoint = idp().wellKnown().getTokenEndpoint();
         TokenResponse tokenResponse = restTemplate.postForObject(tokenEndpoint, request, TokenResponse.class);
         String accessToken = tokenResponse.getAccess_token();
         return accessToken;

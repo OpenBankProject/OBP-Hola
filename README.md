@@ -2,7 +2,7 @@
 
 The Open Bank Project *Hola App* is a reference implementation of the OAuth2 authentication and consent flow. It demonstrates and tests OBP authentication, consent creation and data access via OBP API. It supports UK, Berlin Group, and OBP styles. Hola is written in Java / Spring Boot.
 
-Hola App signs in with a standard OpenID Connect provider, selected by `oauth2.public_url`:
+Hola App signs in with a standard OpenID Connect provider, selected by `oauth2.public_url`, or offers several and lets the user pick one with "Sign in with" (see [Several identity providers](#several-identity-providers)):
 - **OBP-OIDC** (default) — the Open Bank Project's built-in OIDC provider
 - **Keycloak** — with [OBP-Keycloak-Provider](https://github.com/OpenBankProject/OBP-Keycloak-Provider); see [PrepareKeyCloakClientJwks.md](PrepareKeyCloakClientJwks.md)
 - other standard providers, such as [Ory Hydra](https://www.ory.sh/hydra)
@@ -80,6 +80,28 @@ oauth2.jws_alg=ES256
 ```
 
 Client setup, and which consent flows work through Keycloak, are described in [PrepareKeyCloakClientJwks.md](PrepareKeyCloakClientJwks.md).
+
+### Several identity providers
+
+To let the user choose, as Portal does, list the providers in `oauth2.providers` and give each its own settings under `oauth2.provider.<id>.`. The first one is the default. Every page then shows a "Sign in with" selector; the choice is kept in the session, so the consent, the sign-in, the return to `/main.html`, the data calls and the sign-out all use the same provider and its client. Each provider's client must have the redirect URI registered (it defaults to `oauth2.redirect_uri`). A provider that is down at startup is shown as unavailable and picked up once it answers.
+
+```properties
+oauth2.providers=obp-oidc,keycloak
+oauth2.redirect_uri=https://hola.example.com/main.html
+
+oauth2.provider.obp-oidc.name=OBP OpenID Connect
+oauth2.provider.obp-oidc.public_url=https://oidc.example.com/obp-oidc
+oauth2.provider.obp-oidc.client_id=your_obp_oidc_client_id
+oauth2.provider.obp-oidc.client_secret=your_obp_oidc_client_secret
+
+oauth2.provider.keycloak.name=Keycloak
+oauth2.provider.keycloak.public_url=https://keycloak.example.com/realms/obp
+oauth2.provider.keycloak.client_id=your_keycloak_client_id
+oauth2.provider.keycloak.client_secret=your_keycloak_client_secret
+# or oauth2.provider.keycloak.jwk_private_key=... and oauth2.provider.keycloak.jws_alg=ES256
+```
+
+Without `oauth2.providers`, the single provider configured by `oauth2.public_url`, `oauth2.client_id` and the other `oauth2.*` settings is used and no selector is shown.
 
 ## Build and Run
 
