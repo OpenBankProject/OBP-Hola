@@ -130,6 +130,23 @@ class ObpHolaApplicationTests {
         assertEquals(Collections.<String>singletonList("POST /obp-oidc/token client_id=oidc-client"), FAKE.callsTo("/token"));
     }
 
+    @Test
+    @DisplayName("back from the bank, the Berlin Group page shows the payment and its status")
+    void mainPageShowsTheReturnedPayment() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        com.openbankproject.identityprovider.auth.VO.SessionData.setApiStandard(session, "BerlinGroup");
+        com.openbankproject.identityprovider.auth.VO.SessionData.setConsentId(session, "consent-under-test");
+        session.setAttribute("bgPaymentId", "pay-1");
+        session.setAttribute("bgPaymentOutcome", "authorised");
+        session.setAttribute("bgPaymentStatus", "ACCP");
+
+        String page = mockMvc.perform(get("/main").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(page.contains("<span id=\"bg_payment_id\">pay-1</span>"), page);
+        assertTrue(page.contains("<span id=\"bg_payment_status\">ACCP</span>"));
+        assertTrue(page.contains("<span id=\"bg_payment_outcome\">authorised</span>"));
+    }
+
     /** Submits the UK v4.0.1 form the way the browser does, CSRF cookie and header included. */
     private String createUkConsent(MockHttpSession session, String identityProvider) throws Exception {
         MockHttpServletRequestBuilder form = post("/request_consents_uk4").session(session)

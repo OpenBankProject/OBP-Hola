@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -140,11 +141,13 @@ class BerlinGroupConsentCallsTest {
     }
 
     @Test
-    @DisplayName("payment initiation carries them too")
-    void paymentCarriesConsentIdAndConsumerKey() throws Exception {
+    @DisplayName("payment initiation carries the consumer and Hola's client token, but not the consent")
+    void paymentCarriesConsumerKeyButNotTheConsent() throws Exception {
+        // A payment is not covered by the account-information consent: the PSU authorises it at the
+        // bank. See BerlinGroupPaymentRedirectTest.
         obp.expect(requestTo(url("initiatePaymentBerlinGroupUrl")))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(header("Consent-ID", CONSENT_ID))
+                .andExpect(headerDoesNotExist("Consent-ID"))
                 .andExpect(header("Consumer-Key", CONSUMER_KEY))
                 .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
