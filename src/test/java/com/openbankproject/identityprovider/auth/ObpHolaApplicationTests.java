@@ -1,27 +1,230 @@
 package com.openbankproject.identityprovider.auth;
 
-import org.junit.jupiter.api.Disabled;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.ResponseEntity;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import javax.annotation.Resource;
+import javax.servlet.http.Cookie;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Starts the whole application, wired as it is in production, against a stand-in that plays both
+ * identity providers and OBP-API over real HTTP on a local port, so nothing outside the JVM is needed.
+ * It covers what the standalone controller tests cannot: the providers built from oauth2.providers,
+ * the request interceptor that applies the "Sign in with" choice, the security filter chain and the
+ * Thymeleaf pages.
+ */
 @SpringBootTest
-@ActiveProfiles("local")
-@Disabled
+@AutoConfigureMockMvc
 class ObpHolaApplicationTests {
-    @Resource
-    private RestTemplate restTemplate;
+    private static final FakeServer FAKE = FakeServer.start();
 
-    @Test
-    void contextLoads() {
-        ResponseEntity<String> forEntity = restTemplate.getForEntity("https://api-mtls.ofpilot.com/obp/v4.0.0/banks", String.class);
-        ResponseEntity<String> forEntity2 = restTemplate.getForEntity("https://oauth2.api-mtls.ofpilot.com/hydra-public/.well-known/openid-configuration", String.class);
-//        ResponseEntity<String> forEntity = restTemplate.getForEntity("https://api-mtls.ofpilot.com/mx-open-finance/v0.0.1/accounts", String.class);
-        System.out.println("------------------");
+    @DynamicPropertySource
+    static void pointAtTheFakeServer(DynamicPropertyRegistry registry) {
+        registry.add("obp.base_url", FAKE::base);
+        registry.add("oauth2.providers", () -> "obp-oidc,keycloak");
+        registry.add("oauth2.provider.obp-oidc.name", () -> "OBP OpenID Connect");
+        registry.add("oauth2.provider.obp-oidc.public_url", () -> FAKE.base() + "/obp-oidc");
+        registry.add("oauth2.provider.obp-oidc.client_id", () -> "oidc-client");
+        registry.add("oauth2.provider.obp-oidc.client_secret", () -> "oidc-secret");
+        registry.add("oauth2.provider.keycloak.name", () -> "Keycloak");
+        registry.add("oauth2.provider.keycloak.public_url", () -> FAKE.base() + "/keycloak");
+        registry.add("oauth2.provider.keycloak.client_id", () -> "kc-client");
+        registry.add("oauth2.provider.keycloak.client_secret", () -> "kc-secret");
     }
 
+    @AfterAll
+    static void stopTheFakeServer() {
+        FAKE.server.stop(0);
+    }
+
+    @Resource
+    private MockMvc mockMvc;
+    @Resource
+    private IdentityProviders identityProviders;
+
+    @BeforeEach
+    void forgetEarlierCalls() {
+        FAKE.calls.clear();
+    }
+
+    @Test
+    @DisplayName("the application starts with both configured identity providers reachable")
+    void contextLoads() {
+        assertEquals(2, identityProviders.all().size());
+        assertEquals("obp-oidc", identityProviders.getDefault().getId());
+        assertTrue(identityProviders.get("obp-oidc").isAvailable());
+        assertTrue(identityProviders.get("keycloak").isAvailable());
+    }
+
+    @Test
+    @DisplayName("the UK v4.0.1 page lists the banks and offers both providers in the Sign in with dialog")
+    void pageOffersTheDialog() throws Exception {
+        String page = mockMvc.perform(get("/index_uk4")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(page.contains("Test Bank (test-bank)"), "banks come from OBP-API");
+        assertTrue(page.contains("id=\"idp-choice\""), "the dialog is on the page");
+        assertTrue(page.contains("data-idp=\"obp-oidc\"") && page.contains("data-idp=\"keycloak\""));
+        assertTrue(page.contains("OBP OpenID Connect") && page.contains("Keycloak"));
+    }
+
+    @Test
+    @DisplayName("Create Consent with Keycloak chosen goes to Keycloak for the token and the sign-in, and the choice stays")
+    void chosenProviderIsUsedThroughout() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        String location = createUkConsent(session, "keycloak");
+        assertTrue(location.startsWith(FAKE.base() + "/keycloak/auth?client_id=kc-client&"), location);
+        assertEquals(Collections.<String>singletonList("POST /keycloak/token client_id=kc-client"), FAKE.callsTo("/token"));
+        assertEquals(Collections.singletonList("POST /open-banking/v4.0.1/aisp/account-access-consents Bearer tpp-keycloak"),
+                FAKE.callsTo("/account-access-consents"));
+
+        FAKE.calls.clear();
+        location = createUkConsent(session, null);
+        assertTrue(location.startsWith(FAKE.base() + "/keycloak/auth?client_id=kc-client&"), location);
+    }
+
+    @Test
+    @DisplayName("Create Consent without a choice goes to the first provider")
+    void defaultProviderWithoutChoice() throws Exception {
+        String location = createUkConsent(new MockHttpSession(), null);
+        assertTrue(location.startsWith(FAKE.base() + "/obp-oidc/auth?client_id=oidc-client&"), location);
+        assertEquals(Collections.<String>singletonList("POST /obp-oidc/token client_id=oidc-client"), FAKE.callsTo("/token"));
+    }
+
+    /** Submits the UK v4.0.1 form the way the browser does, CSRF cookie and header included. */
+    private String createUkConsent(MockHttpSession session, String identityProvider) throws Exception {
+        MockHttpServletRequestBuilder form = post("/request_consents_uk4").session(session)
+                .cookie(new Cookie("XSRF-TOKEN", "csrf-under-test")).header("X-XSRF-TOKEN", "csrf-under-test")
+                .param("bank", "test-bank").param("consents", "ReadAccountsBasic")
+                .param("transaction_from_time", "2026-01-01T00:00:00")
+                .param("transaction_to_time", "2026-12-31T00:00:00")
+                .param("expiration_time", "2027-01-31T00:00:00");
+        if (identityProvider != null) {
+            form.param("identity_provider", identityProvider);
+        }
+        return mockMvc.perform(form).andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+    }
+
+    /** Both identity providers (discovery, token endpoint) and the few OBP-API calls these tests make. */
+    static class FakeServer {
+        final HttpServer server;
+        final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+
+        private FakeServer(HttpServer server) {
+            this.server = server;
+        }
+
+        static FakeServer start() {
+            try {
+                HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+                FakeServer fake = new FakeServer(server);
+                server.createContext("/", fake::handle);
+                server.start();
+                return fake;
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        String base() {
+            return "http://127.0.0.1:" + server.getAddress().getPort();
+        }
+
+        List<String> callsTo(String pathSuffix) {
+            List<String> matching = new ArrayList<>();
+            synchronized (calls) {
+                for (String call : calls) {
+                    if (call.split(" ")[1].endsWith(pathSuffix)) {
+                        matching.add(call);
+                    }
+                }
+            }
+            return matching;
+        }
+
+        private void handle(HttpExchange exchange) throws IOException {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            String body = read(exchange.getRequestBody());
+            for (String provider : new String[]{"obp-oidc", "keycloak"}) {
+                String root = base() + "/" + provider;
+                if (path.equals("/" + provider + "/.well-known/openid-configuration")) {
+                    respond(exchange, 200, "{\"issuer\":\"" + root + "\",\"authorization_endpoint\":\"" + root + "/auth\","
+                            + "\"token_endpoint\":\"" + root + "/token\",\"jwks_uri\":\"" + root + "/jwks\"}");
+                    return;
+                }
+                if (path.equals("/" + provider + "/token") && "POST".equals(method)) {
+                    calls.add("POST " + path + " client_id=" + formValue(body, "client_id"));
+                    respond(exchange, 200, "{\"access_token\":\"tpp-" + provider + "\",\"token_type\":\"Bearer\"}");
+                    return;
+                }
+            }
+            if (path.equals("/obp/v5.1.0/banks")) {
+                respond(exchange, 200, "{\"banks\":[{\"id\":\"test-bank\",\"short_name\":\"Test\",\"full_name\":\"Test Bank\"}]}");
+            } else if (path.equals("/open-banking/v4.0.1/aisp/account-access-consents") && "POST".equals(method)) {
+                String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                calls.add("POST " + path + " " + authorization);
+                respond(exchange, 201, "{\"Data\":{\"ConsentId\":\"consent-under-test\",\"Status\":\"AwaitingAuthorisation\"}}");
+            } else {
+                // Anything else, such as the health checks Hola runs in the background, is simply absent.
+                respond(exchange, 404, "{}");
+            }
+        }
+
+        private static String formValue(String form, String name) throws IOException {
+            for (String pair : form.split("&")) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length == 2 && parts[0].equals(name)) {
+                    return URLDecoder.decode(parts[1], "UTF-8");
+                }
+            }
+            return null;
+        }
+
+        private static String read(InputStream in) throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                out.write(buffer, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+
+        private static void respond(HttpExchange exchange, int status, String json) throws IOException {
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        }
+    }
 }

@@ -29,9 +29,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * string -- so the approval screen had no payee to show, and the counterparty OBP creates from the
  * request was left unnamed. Nothing failed loudly; the mandate was simply anonymous.
  *
- * Driven standalone rather than through @SpringBootTest for the same reason as
- * BerlinGroupConsentCallsTest: IdentityProviderConfig fetches the OIDC well-known document from
- * @PostConstruct, so a real context needs a running OBP-OIDC. Here both outbound calls -- the
+ * Driven standalone, like BerlinGroupConsentCallsTest, so each outbound call can be asserted on its
+ * own; ObpHolaApplicationTests covers the wired application. Here both outbound calls -- the
  * client-credentials token and the consent-request POST -- are intercepted, so nothing leaves the
  * JVM.
  */

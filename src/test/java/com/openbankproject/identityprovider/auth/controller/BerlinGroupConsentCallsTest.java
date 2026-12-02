@@ -42,10 +42,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * the real cause. The other four calls said nothing at all -- three had no catch, and payment
  * returned prose under a 200. This pins all of it.
  *
- * The controller is driven standalone rather than through @SpringBootTest: IdentityProviderConfig fetches
- * the OIDC well-known document from @PostConstruct, so loading the real context needs a running
- * OBP-OIDC. That is why the one pre-existing test in this project is @Disabled. Here the outbound
- * RestTemplate is intercepted by MockRestServiceServer, so nothing leaves the JVM.
+ * The controller is driven standalone so each outbound call can be asserted on its own;
+ * ObpHolaApplicationTests starts the wired application against a stand-in for the identity providers
+ * and OBP-API. Here the outbound RestTemplate is intercepted by MockRestServiceServer, so nothing
+ * leaves the JVM.
  *
  * The URLs under test are read from the production @Value defaults rather than restated here, so
  * `bookingStatus=both` is asserted against the shipped declaration -- restating it in the test

@@ -36,8 +36,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * and the failure only ever reached a log line: the status, frequency, recurring indicator and
  * validity shown on the accounts page were silently blank on every Berlin Group run.
  *
- * Driven standalone for the same reason as the sibling tests: IdentityProviderConfig fetches the OIDC
- * well-known document from @PostConstruct, so a real context needs a running OBP-OIDC.
+ * Driven standalone like the sibling tests, so each outbound call can be asserted on its own;
+ * ObpHolaApplicationTests covers the wired application.
  */
 class BerlinGroupConsentInfoTest {
 
