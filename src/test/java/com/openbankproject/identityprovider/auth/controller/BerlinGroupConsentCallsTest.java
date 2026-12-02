@@ -31,6 +31,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -96,7 +97,13 @@ class BerlinGroupConsentCallsTest {
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
         session = new MockHttpSession();
+        SessionData.setApiStandard(session, "BerlinGroup");
         SessionData.setConsentId(session, CONSENT_ID);
+    }
+
+    /** The request the page script makes for a path: reads are GETs, the payment initiation a POST. */
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder call(String path) {
+        return path.startsWith("/initiate_payment_bg/") ? post(path) : get(path);
     }
 
     /** The field's shipped @Value expression, with only the configurable base substituted. */
@@ -135,7 +142,7 @@ class BerlinGroupConsentCallsTest {
                     .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
                     .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-            mockMvc.perform(get(call[0]).session(session)).andExpect(status().isOk());
+            mockMvc.perform(call(call[0]).session(session)).andExpect(status().isOk());
             obp.verify();
         }
     }
@@ -152,7 +159,7 @@ class BerlinGroupConsentCallsTest {
                 .andExpect(header("Authorization", "Bearer " + CLIENT_TOKEN))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
                 .andExpect(status().isOk());
         obp.verify();
     }
@@ -175,7 +182,7 @@ class BerlinGroupConsentCallsTest {
                     .andExpect(header("PSU-IP-Address", "203.0.113.7"))
                     .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-            mockMvc.perform(get(call[0]).session(session).with(request -> {
+            mockMvc.perform(call(call[0]).session(session).with(request -> {
                 request.setRemoteAddr("203.0.113.7");
                 return request;
             })).andExpect(status().isOk());
@@ -238,7 +245,7 @@ class BerlinGroupConsentCallsTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .body(OBP_REFUSAL));
 
-            mockMvc.perform(get(call[0]).session(session))
+            mockMvc.perform(call(call[0]).session(session))
                     .andExpect(status().isForbidden())
                     .andExpect(content().json(OBP_REFUSAL));
             obp.verify();
@@ -255,7 +262,7 @@ class BerlinGroupConsentCallsTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(OBP_REFUSAL));
 
-        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
                 .andExpect(status().isForbidden())
                 .andExpect(content().json(OBP_REFUSAL));
         obp.verify();
@@ -278,7 +285,7 @@ class BerlinGroupConsentCallsTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .body(failure));
 
-            mockMvc.perform(get(call[0]).session(session))
+            mockMvc.perform(call(call[0]).session(session))
                     .andExpect(status().isInternalServerError())
                     .andExpect(content().json(failure));
             obp.verify();

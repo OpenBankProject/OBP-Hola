@@ -147,6 +147,25 @@ class ObpHolaApplicationTests {
         assertTrue(page.contains("<span id=\"bg_payment_outcome\">authorised</span>"));
     }
 
+    @Test
+    @DisplayName("a Berlin Group payment is initiated only by a POST carrying the CSRF token, as the page sends it")
+    void paymentInitiationNeedsThePageCsrfToken() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        com.openbankproject.identityprovider.auth.VO.SessionData.setApiStandard(session, "BerlinGroup");
+        com.openbankproject.identityprovider.auth.VO.SessionData.setConsentId(session, "consent-under-test");
+        String path = "/initiate_payment_bg/DE02/Creditor/DE01/1/EUR";
+
+        mockMvc.perform(get(path).session(session));
+        mockMvc.perform(post(path).session(session)).andExpect(status().isForbidden());
+        assertTrue(FAKE.callsTo("/sepa-credit-transfers").isEmpty(), "nothing reaches OBP-API without the token");
+
+        mockMvc.perform(post(path).session(session)
+                .cookie(new Cookie("XSRF-TOKEN", "csrf-under-test")).header("X-XSRF-TOKEN", "csrf-under-test"))
+                .andExpect(status().isOk());
+        assertEquals(Collections.singletonList("POST /berlin-group/v1.3/payments/sepa-credit-transfers Bearer tpp-obp-oidc"),
+                FAKE.callsTo("/sepa-credit-transfers"));
+    }
+
     /** Submits the UK v4.0.1 form the way the browser does, CSRF cookie and header included. */
     private String createUkConsent(MockHttpSession session, String identityProvider) throws Exception {
         MockHttpServletRequestBuilder form = post("/request_consents_uk4").session(session)
@@ -222,6 +241,9 @@ class ObpHolaApplicationTests {
                 String authorization = exchange.getRequestHeaders().getFirst("Authorization");
                 calls.add("POST " + path + " " + authorization);
                 respond(exchange, 201, "{\"Data\":{\"ConsentId\":\"consent-under-test\",\"Status\":\"AwaitingAuthorisation\"}}");
+            } else if (path.equals("/berlin-group/v1.3/payments/sepa-credit-transfers") && "POST".equals(method)) {
+                calls.add("POST " + path + " " + exchange.getRequestHeaders().getFirst("Authorization"));
+                respond(exchange, 201, "{\"transactionStatus\":\"RCVD\",\"paymentId\":\"pay-1\"}");
             } else {
                 // Anything else, such as the health checks Hola runs in the background, is simply absent.
                 respond(exchange, 404, "{}");

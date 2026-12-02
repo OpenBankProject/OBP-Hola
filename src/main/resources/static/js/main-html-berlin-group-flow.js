@@ -19,7 +19,13 @@ function makePaymentBG(button) {
     if (!currency) { // String value is false -> Empty string value including "", '' and ``.
         currency = "EUR"
     }
-    $.getJSON('/initiate_payment_bg/' + creditorIban + "/" + creditorName + "/" + debtorIban + "/" + amount + "/" + currency, function (data) {
+    // A POST with the CSRF token: Hola only lodges a payment when its own page asks for it.
+    $.ajax({
+        url: '/initiate_payment_bg/' + creditorIban + "/" + creditorName + "/" + debtorIban + "/" + amount + "/" + currency,
+        type: 'POST',
+        dataType: 'json',
+        headers: {'X-XSRF-TOKEN': csrfTokenFromCookie()}
+    }).done(function (data) {
         // Redirect SCA approach: the bank answers with the page where the PSU authorises the payment,
         // and sends the PSU back to Hola's /bg-payment-return afterwards.
         let scaRedirect = data && data._links && data._links.scaRedirect && data._links.scaRedirect.href;
@@ -37,6 +43,11 @@ function makePaymentBG(button) {
         renderObpError(resultBox, xhr);
     });
 };
+// Spring Security's CookieCsrfTokenRepository hands the page its token in the XSRF-TOKEN cookie.
+function csrfTokenFromCookie() {
+    let match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
 function clearMakePaymentBG(button) {
     let resultBox = $('#payment_details_bg_div');
     resultBox.empty();

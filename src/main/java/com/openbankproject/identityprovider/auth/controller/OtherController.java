@@ -422,8 +422,13 @@ public class OtherController {
      * scaRedirect link to the bank's page, where the PSU signs in, checks the payment and authorises it;
      * the page script sends the browser there. TPP-Redirect-URI and TPP-Nok-Redirect-URI tell the bank
      * where to send the PSU back, after an authorisation or a refusal.
+     *
+     * It lodges a payment in Hola's name, so it is a POST, which the security configuration only
+     * accepts with the CSRF token (X-XSRF-TOKEN header matching the XSRF-TOKEN cookie) the page sends;
+     * a link or image on another site cannot start one. It also needs a session that has been through
+     * a Berlin Group consent flow, the only page that offers the button.
      */
-    @GetMapping("/initiate_payment_bg/{creditorIban}/{creditorName}/{debtorIban}/{amount}/{currency}")
+    @PostMapping("/initiate_payment_bg/{creditorIban}/{creditorName}/{debtorIban}/{amount}/{currency}")
     public Object initiatePaymentBerlinGroupUrl(@PathVariable String creditorIban,
                                                 @PathVariable String creditorName,
                                                 @PathVariable String debtorIban,
@@ -431,6 +436,13 @@ public class OtherController {
                                                 @PathVariable String currency,
                                                 HttpServletRequest httpRequest,
                                                 HttpSession session) {
+        if (!"BerlinGroup".equalsIgnoreCase(SessionData.getApiStandard(session))
+                || SessionData.getConsentId(session) == null || SessionData.getConsentId(session).trim().isEmpty()) {
+            java.util.Map<String, Object> refusal = new java.util.LinkedHashMap<>();
+            refusal.put("code", HttpStatus.FORBIDDEN.value());
+            refusal.put("message", "Start a Berlin Group consent first: payments are made from its page.");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body(refusal);
+        }
         HttpHeaders headers = bgPaymentHeaders();
         String returnUri = paymentReturnUri(httpRequest);
         headers.add("TPP-Redirect-URI", returnUri);

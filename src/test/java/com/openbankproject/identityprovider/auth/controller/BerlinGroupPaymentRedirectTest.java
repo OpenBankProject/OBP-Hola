@@ -31,6 +31,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -80,6 +81,7 @@ class BerlinGroupPaymentRedirectTest {
         ReflectionTestUtils.setField(controller, "initiatePaymentBerlinGroupUrl", PAYMENTS);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
         session = new MockHttpSession();
+        SessionData.setApiStandard(session, "BerlinGroup");
         SessionData.setConsentId(session, "ais-consent");
     }
 
@@ -95,7 +97,7 @@ class BerlinGroupPaymentRedirectTest {
                 .andExpect(headerDoesNotExist("Consent-ID"))
                 .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(LODGED));
 
-        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
                 .andExpect(status().isOk())
                 .andExpect(content().json(LODGED));
         obp.verify();
@@ -110,7 +112,7 @@ class BerlinGroupPaymentRedirectTest {
                 .andExpect(header("TPP-Redirect-URI", "https://hola.example:8443/bg-payment-return"))
                 .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(LODGED));
 
-        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session)
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session)
                 .with(request -> {
                     request.setScheme("https");
                     request.setServerName("hola.example");
@@ -127,7 +129,7 @@ class BerlinGroupPaymentRedirectTest {
                 .contentType(MediaType.APPLICATION_JSON).body("{\"tppMessages\":[{\"text\":\"OBP-40003\"}]}"));
         session.setAttribute(OtherController.BG_PAYMENT_ID, "an-older-one");
 
-        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
                 .andExpect(status().isBadRequest());
         assertThat(session.getAttribute(OtherController.BG_PAYMENT_ID)).isNull();
     }
@@ -196,7 +198,7 @@ class BerlinGroupPaymentRedirectTest {
                 .andExpect(status().isBadGateway())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("client-credentials token")));
-        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
                 .andExpect(status().isBadGateway());
         obp.verify();
     }
@@ -212,5 +214,30 @@ class BerlinGroupPaymentRedirectTest {
                 .andExpect(status().isFound())
                 .andExpect(redirectedUrl("/main"));
         assertThat((String) session.getAttribute(OtherController.BG_PAYMENT_ERROR)).contains("cannot be reached");
+    }
+
+    @Test
+    @DisplayName("a payment is not initiated by a GET, so a link or image on another site cannot start one")
+    void getDoesNotInitiate() throws Exception {
+        obp.expect(never(), anything());
+        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+                .andExpect(status().isMethodNotAllowed());
+        obp.verify();
+    }
+
+    @Test
+    @DisplayName("a session that has not been through a Berlin Group consent cannot initiate a payment")
+    void paymentNeedsABerlinGroupConsentInTheSession() throws Exception {
+        obp.expect(never(), anything());
+
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(new MockHttpSession()))
+                .andExpect(status().isForbidden());
+        MockHttpSession ukSession = new MockHttpSession();
+        SessionData.setApiStandard(ukSession, "UKOpenBankingV401");
+        SessionData.setConsentId(ukSession, "uk-consent");
+        mockMvc.perform(post("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(ukSession))
+                .andExpect(status().isForbidden());
+
+        obp.verify();
     }
 }
