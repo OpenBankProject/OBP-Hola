@@ -14,7 +14,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -174,7 +174,7 @@ public class OtherController {
         try {
             ResponseEntity<AccountDataValue> exchange = restTemplate.exchange(getAccountsUrl, HttpMethod.GET, entity, AccountDataValue.class);
             return exchange.getBody().getData();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getAccounts", e);
         }
     }
@@ -185,7 +185,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getAccountUrl.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getAccount", e);
         }
     }
@@ -197,7 +197,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getBalanceUrl.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getBalances", e);
         }
     }
@@ -208,7 +208,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getTransactionsUrl.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getTransactions", e);
         }
     }
@@ -220,7 +220,7 @@ public class OtherController {
         try {
             ResponseEntity<AccountDataValue> exchange = restTemplate.exchange(getAccountsUrlV401, HttpMethod.GET, entity, AccountDataValue.class);
             return exchange.getBody().getData();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getAccountsV401", e);
         }
     }
@@ -232,7 +232,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getAccountUrlV401.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getAccountV401", e);
         }
     }
@@ -244,7 +244,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getBalanceUrlV401.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getBalancesV401", e);
         }
     }
@@ -255,7 +255,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getTransactionsUrlV401.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getTransactionsV401", e);
         }
     }
@@ -265,11 +265,12 @@ public class OtherController {
      *
      * Without this the exception reaches the generic handler and the caller sees a 500 with the
      * real cause lost -- which is precisely how a consent rejection used to disappear silently.
+     * Server errors (5xx) are passed through the same way, so a failed call never shows as a 200.
      * The body is passed through unparsed so the OBP error code survives intact for the page to
      * render: OBP-35005 (consent not AUTHORISED), OBP-35015 (consent belongs to another consumer),
      * OBP-35036 (consent belongs to another API standard), OBP-35004 (bad consent signature).
      */
-    private ResponseEntity<String> passThroughObpError(String operation, HttpClientErrorException e) {
+    private ResponseEntity<String> passThroughObpError(String operation, HttpStatusCodeException e) {
         logger.warn(operation + " failed: " + e.getStatusCode() + " " + e.getResponseBodyAsString());
         return ResponseEntity.status(e.getStatusCode())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -346,7 +347,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getBerlinGroupAccountsUrl, HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             // Pass OBP's own error through, as the UK calls do, rather than guessing at a cause.
             //
             // This used to answer 200 with a hint that asserted the consent "was never confirmed
@@ -366,7 +367,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getBerlinGroupAccountUrl.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getAccountBerlinGroup", e);
         }
     }
@@ -377,7 +378,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> exchange = restTemplate.exchange(getBerlinGroupBalanceUrl.replace("ACCOUNT_ID", accountId), HttpMethod.GET, entity, HashMap.class);
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getBalanceBerlinGroups", e);
         }
     }
@@ -401,7 +402,7 @@ public class OtherController {
         try {
             ResponseEntity<HashMap> response = restTemplate.exchange(initiatePaymentBerlinGroupUrl, HttpMethod.POST, request,  HashMap.class);
             return response.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             // Was: a prose sentence with the response body glued on, returned as 200. That threw
             // away the status code and gave the browser something that is not JSON to parse.
             return passThroughObpError("initiatePaymentBerlinGroup", e);
@@ -416,7 +417,7 @@ public class OtherController {
             logger.debug("getTransactionsBerlinGroup status:" + exchange.getStatusCode().toString());
             logger.debug("getTransactionsBerlinGroup body:" + exchange.getBody().toString());
             return exchange.getBody();
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return passThroughObpError("getTransactionsBerlinGroup", e);
         }
     }
@@ -548,7 +549,7 @@ public class OtherController {
                     HashMap.class
             );
             return new ResponseEntity<>(response.getBody(), responseHeaders, response.getStatusCode());
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return new ResponseEntity<>(e.getResponseBodyAsString(), responseHeaders, e.getStatusCode());
         }
     }    
@@ -596,7 +597,7 @@ public class OtherController {
                     HashMap.class
             );
             return new ResponseEntity<>(response.getBody(), responseHeaders, response.getStatusCode());
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return new ResponseEntity<>(e.getResponseBodyAsString(), responseHeaders, e.getStatusCode());
         }
     }
@@ -646,7 +647,7 @@ public class OtherController {
                     HashMap.class
             );
             return new ResponseEntity<>(response.getBody(), responseHeaders, response.getStatusCode());
-        } catch (HttpClientErrorException e) {
+        } catch (HttpStatusCodeException e) {
             return new ResponseEntity<>(e.getResponseBodyAsString(), responseHeaders, e.getStatusCode());
         }
     }

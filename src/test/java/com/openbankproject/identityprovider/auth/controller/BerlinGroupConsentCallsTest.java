@@ -259,6 +259,30 @@ class BerlinGroupConsentCallsTest {
     }
 
     @Test
+    @DisplayName("a server error from OBP-API reaches the browser as that error, reads and payment alike")
+    void serverErrorIsPassedThrough() throws Exception {
+        String failure = "{\"tppMessages\":[{\"category\":\"ERROR\",\"code\":\"500\","
+                + "\"text\":\"OBP-50000: Unknown Error.\"}]}";
+        String[][] calls = {
+                {"/account_bg", "getBerlinGroupAccountsUrl"},
+                {"/balances_bg/account_id/" + ACCOUNT_ID, "getBerlinGroupBalanceUrl"},
+                {"/initiate_payment_bg/DE02/Creditor/DE01/1/EUR", "initiatePaymentBerlinGroupUrl"},
+        };
+        for (String[] call : calls) {
+            obp.reset();
+            obp.expect(requestTo(url(call[1])))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(failure));
+
+            mockMvc.perform(get(call[0]).session(session))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(content().json(failure));
+            obp.verify();
+        }
+    }
+
+    @Test
     @DisplayName("the account list no longer answers 200 while carrying a refusal")
     void accountListDoesNotDressARefusalUpAsSuccess() throws Exception {
         // The regression this replaces: a 200 body of {code, message, hint} where hint asserted the
