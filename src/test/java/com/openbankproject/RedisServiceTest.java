@@ -69,4 +69,44 @@ class RedisServiceTest {
 
         assertThat(model.get("logEntriesForHtml")).isEqualTo(Arrays.asList("first", "second"));
     }
+
+    @Test
+    @DisplayName("values are stored, appended to and read back, each write renewing the time to live")
+    @SuppressWarnings("unchecked")
+    void valuesAndTimeToLive() {
+        org.springframework.data.redis.core.ValueOperations<String, Object> values =
+                mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(values);
+
+        redisService.saveWithTTL("k", "v", 60);
+        org.mockito.Mockito.verify(values).set("k", "v");
+        org.mockito.Mockito.verify(redisTemplate).expire("k", 60, java.util.concurrent.TimeUnit.SECONDS);
+
+        when(values.get("k")).thenReturn("v");
+        assertThat(redisService.get("k")).isEqualTo("v");
+        redisService.appendWithTTL("k", "w", 30);
+        org.mockito.Mockito.verify(values).set("k", "vw");
+
+        when(values.get("new")).thenReturn(null);
+        redisService.appendWithTTL("new", "first", 30);
+        org.mockito.Mockito.verify(values).set("new", "first");
+        org.mockito.Mockito.verify(redisTemplate).expire("new", 30, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    @Test
+    @DisplayName("a log entry is pushed to the end of the session's list, which lives five minutes")
+    void logEntryIsAppended() {
+        redisService.saveLogToRedis("log-entry-for-session-id: s", "entry");
+        org.mockito.Mockito.verify(lists).rightPush("log-entry-for-session-id: s", "entry");
+        org.mockito.Mockito.verify(redisTemplate).expire("log-entry-for-session-id: s", 300, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    @Test
+    @DisplayName("a session with no log yet gets an empty list")
+    void noLogYet() {
+        when(lists.range(anyString(), anyLong(), anyLong())).thenReturn(null);
+        ExtendedModelMap model = new ExtendedModelMap();
+        redisService.readLogFromRedis(new MockHttpSession(), model);
+        assertThat(model.get("logEntriesForHtml")).isEqualTo(Collections.emptyList());
+    }
 }

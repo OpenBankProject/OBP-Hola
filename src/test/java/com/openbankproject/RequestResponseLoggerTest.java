@@ -84,4 +84,44 @@ class RequestResponseLoggerTest {
 
         assertThat(stored()).contains(body);
     }
+
+    @Test
+    @DisplayName("a credential header without a scheme, or with no value, is still redacted; no headers log as nothing")
+    void headerEdgeCases() {
+        org.apache.http.Header[] headers = {
+                new org.apache.http.message.BasicHeader("proxy-authorization", "opaque-credential"),
+                new org.apache.http.message.BasicHeader("AUTHORIZATION", null),
+                new org.apache.http.message.BasicHeader("X-Request-ID", "r-1"),
+        };
+        assertThat(RequestResponseLogger.redactHeaders(headers))
+                .isEqualTo("proxy-authorization: [REDACTED]; AUTHORIZATION: [REDACTED]; X-Request-ID: r-1");
+        assertThat(RequestResponseLogger.redactHeaders(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an empty or missing body is logged as it is, and a secret at the start of a form is redacted")
+    void bodyEdgeCases() {
+        assertThat(RequestResponseLogger.redactBody(null)).isNull();
+        assertThat(RequestResponseLogger.redactBody("")).isEmpty();
+        assertThat(RequestResponseLogger.redactBody("refresh_token=rt$1&grant_type=refresh_token"))
+                .isEqualTo("refresh_token=[REDACTED]&grant_type=refresh_token");
+        assertThat(RequestResponseLogger.redactBody("{\"id_token\":\"a\\\"b\"}"))
+                .isEqualTo("{\"id_token\":\"[REDACTED]\"}");
+    }
+
+    @Test
+    @DisplayName("inside a request the entry is stored under the session's id")
+    void entryIsKeyedBySession() {
+        org.springframework.mock.web.MockHttpServletRequest servletRequest = new org.springframework.mock.web.MockHttpServletRequest();
+        servletRequest.setSession(new org.springframework.mock.web.MockHttpSession(null, "session-under-test"));
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(servletRequest));
+        try {
+            logger.saveResponseInfoToRedis(new BasicHttpResponse(HttpVersion.HTTP_1_1, 204, "No Content"), "");
+            verify(redisService).saveLogToRedis(org.mockito.ArgumentMatchers.eq("log-entry-for-session-id: session-under-test"),
+                    org.mockito.ArgumentMatchers.contains("=== Session ID: session-under-test"));
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
 }
