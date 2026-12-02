@@ -38,16 +38,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * identity providers and OBP-API over real HTTP on a local port, so nothing outside the JVM is needed.
  * It covers what the standalone controller tests cannot: the providers built from oauth2.providers,
  * the request interceptor that applies the "Sign in with" choice, the security filter chain and the
- * Thymeleaf pages.
+ * Thymeleaf pages. Redis is pointed at a port nobody listens on, as in a deployment without it.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 class ObpHolaApplicationTests {
     private static final FakeServer FAKE = FakeServer.start();
+    private static final int CLOSED_PORT = closedPort();
+
+    private static int closedPort() {
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            return socket.getLocalPort();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     @DynamicPropertySource
     static void pointAtTheFakeServer(DynamicPropertyRegistry registry) {
         registry.add("obp.base_url", FAKE::base);
+        // Nothing listens here: the call log in Redis is optional and its absence must not matter.
+        registry.add("spring.redis.host", () -> "127.0.0.1");
+        registry.add("spring.redis.port", () -> String.valueOf(CLOSED_PORT));
         registry.add("oauth2.providers", () -> "obp-oidc,keycloak");
         registry.add("oauth2.provider.obp-oidc.name", () -> "OBP OpenID Connect");
         registry.add("oauth2.provider.obp-oidc.public_url", () -> FAKE.base() + "/obp-oidc");
