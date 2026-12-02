@@ -101,8 +101,12 @@ public class HealthCheckRegistry {
         if (identityProviders == null) {
             return;
         }
+        if (identityProviders.isChoice()) {
+            // each provider is reported under its own name, so the single-provider entry is not used
+            snapshots.remove(OBP_OIDC);
+        }
         for (IdentityProviderConfig provider : identityProviders.all()) {
-            checkOidc(provider, identityProviders.isChoice() ? OBP_OIDC + " (" + provider.getName() + ")" : OBP_OIDC);
+            checkOidc(provider, identityProviders.isChoice() ? "Identity provider " + provider.getName() : OBP_OIDC);
         }
     }
 
