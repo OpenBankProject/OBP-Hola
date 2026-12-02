@@ -139,12 +139,19 @@ public class OtherController {
     // Consumer-Key is required alongside it: OBP-API matches the requesting consumer against the
     // one the consent was lodged with, and rejects a mismatch with OBP-35015.
     //
+    // Hola's own client-credentials token goes with them. A client id is not a secret, and an OBP
+    // Consumer created on first sight of a token keeps a generated key, so Consumer-Key alone cannot
+    // prove which application is asking -- with the client id there, OBP-API finds no Consumer and
+    // answers OBP-35022. OBP-API takes the TPP from the token and still requires it to be the one the
+    // consent was lodged with. It is the application's token, never the PSU's.
+    //
     // Note the capitalisation. `Consent-Id` is the OBP/UK spelling; `Consent-ID` is Berlin Group's
     // and routes into the BG consent path, which rejects a UK consent with OBP-35036.
     private HttpHeaders ukConsentHeaders(HttpSession session) {
         HttpHeaders headers = new HttpHeaders();
         headers.add("Consent-Id", SessionData.getConsentId(session));
         headers.add("Consumer-Key", consumerKey);
+        headers.setBearerAuth(clientCredentialsToken());
         return headers;
     }
 
