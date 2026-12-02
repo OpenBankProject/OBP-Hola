@@ -131,4 +131,28 @@ class LogoutControllerTest {
         assertThat(session.isInvalid()).isTrue();
         idp.verify();
     }
+
+    @Test
+    @DisplayName("a refresh token is not sent anywhere when the provider has no revocation endpoint")
+    void noRevocationEndpoint() throws Exception {
+        SessionData.setRefreshToken(session, "refresh-token-under-test");
+        discovery(",\"end_session_endpoint\":\"" + IDP + "/logout\"");
+
+        mockMvc.perform(get("/logout").session(session))
+                .andExpect(redirectedUrl(IDP + "/logout?state=state-under-test&post_logout_redirect_uri=" + ENCODED_HOLA
+                        + "&id_token_hint=id-token-under-test"));
+        idp.verify();
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("without an id token to hint with, the browser goes back to Hola even when the provider has an end-session endpoint")
+    void endSessionNeedsTheIdToken() throws Exception {
+        SessionData.setIdToken(session, null);
+        discovery(",\"end_session_endpoint\":\"" + IDP + "/logout\"");
+
+        mockMvc.perform(get("/logout").session(session))
+                .andExpect(redirectedUrl(HOLA + "?post_logout_redirect_uri=" + ENCODED_HOLA));
+        idp.verify();
+    }
 }
