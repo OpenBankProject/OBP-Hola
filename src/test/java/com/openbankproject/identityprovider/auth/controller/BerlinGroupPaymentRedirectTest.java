@@ -14,6 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Collections;
@@ -31,6 +32,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +61,7 @@ class BerlinGroupPaymentRedirectTest {
     private MockRestServiceServer obp;
     private MockHttpSession session;
     private IdentityProviderConfig identityProvider;
+    private IndexController tokens;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -71,7 +74,7 @@ class BerlinGroupPaymentRedirectTest {
         ReflectionTestUtils.setField(identityProvider, "redirectUri", HOLA_MAIN);
         ReflectionTestUtils.setField(controller, "identityProviders",
                 new IdentityProviders(Collections.singletonList(identityProvider)));
-        IndexController tokens = mock(IndexController.class);
+        tokens = mock(IndexController.class);
         when(tokens.getClientCredentialsToken()).thenReturn(CLIENT_TOKEN);
         ReflectionTestUtils.setField(controller, "indexController", tokens);
         ReflectionTestUtils.setField(controller, "initiatePaymentBerlinGroupUrl", PAYMENTS);
@@ -180,5 +183,34 @@ class BerlinGroupPaymentRedirectTest {
         mockMvc.perform(get("/bg-payment-return").session(session)).andExpect(redirectedUrl("/main"));
         obp.verify();
         assertThat(session.getAttribute(OtherController.BG_PAYMENT_ERROR)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("when the identity provider will not issue Hola's token, a JSON call answers 502 with the reason")
+    void tokenFailureOnAJsonCallIsABadGateway() throws Exception {
+        when(tokens.getClientCredentialsToken()).thenThrow(
+                new HttpClientErrorException(HttpStatus.UNAUTHORIZED, "invalid_client"));
+        obp.expect(never(), anything());
+
+        mockMvc.perform(get("/account_bg").session(session))
+                .andExpect(status().isBadGateway())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("client-credentials token")));
+        mockMvc.perform(get("/initiate_payment_bg/DE02/Creditor/DE01/1/EUR").session(session))
+                .andExpect(status().isBadGateway());
+        obp.verify();
+    }
+
+    @Test
+    @DisplayName("back from the bank while the identity provider is down, the PSU still lands on the main page with the reason")
+    void tokenFailureOnReturnStillGoesBackToMain() throws Exception {
+        when(tokens.getClientCredentialsToken()).thenThrow(new IllegalStateException("The identity provider cannot be reached"));
+        session.setAttribute(OtherController.BG_PAYMENT_ID, "pay-1");
+        obp.expect(never(), anything());
+
+        mockMvc.perform(get("/bg-payment-return").session(session))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/main"));
+        assertThat((String) session.getAttribute(OtherController.BG_PAYMENT_ERROR)).contains("cannot be reached");
     }
 }

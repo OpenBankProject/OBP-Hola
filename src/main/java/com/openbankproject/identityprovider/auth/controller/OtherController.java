@@ -331,12 +331,37 @@ public class OtherController {
         return remote == null || remote.isEmpty() ? null : remote;
     }
 
+    /**
+     * Hola's own client-credentials token. Any failure to get it -- the identity provider down, its
+     * discovery document unreadable, the token endpoint refusing the client -- is a failure of an
+     * upstream service, not of the call the browser asked for, and surfaces as a 502 (see
+     * {@link #handleClientTokenUnavailable}). An HttpStatusCodeException from the token endpoint must
+     * not reach the handlers' own catch blocks, which pass OBP-API's errors through as OBP's answer.
+     */
     private String clientCredentialsToken() {
         try {
             return indexController.getClientCredentialsToken();
-        } catch (java.text.ParseException | com.nimbusds.jose.JOSEException e) {
-            throw new IllegalStateException("Could not obtain Hola's client-credentials token", e);
+        } catch (java.text.ParseException | com.nimbusds.jose.JOSEException | RuntimeException e) {
+            throw new ClientTokenUnavailableException(e);
         }
+    }
+
+    /** Hola could not obtain its own client-credentials token from the identity provider. */
+    static class ClientTokenUnavailableException extends RuntimeException {
+        ClientTokenUnavailableException(Throwable cause) {
+            super("Hola could not obtain its client-credentials token from the identity provider: "
+                    + cause.getMessage(), cause);
+        }
+    }
+
+    /** JSON for the page script (renderObpError shows the message), with a 502 rather than a 200. */
+    @ExceptionHandler(ClientTokenUnavailableException.class)
+    ResponseEntity<java.util.Map<String, Object>> handleClientTokenUnavailable(ClientTokenUnavailableException e) {
+        logger.warn(e.getMessage());
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("code", HttpStatus.BAD_GATEWAY.value());
+        body.put("message", e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
     @GetMapping("/account_bg")
@@ -478,14 +503,20 @@ public class OtherController {
             session.setAttribute(BG_PAYMENT_ERROR, "No payment was initiated in this session.");
         } else {
             try {
+                // Built inside the try: this is a browser redirect, so whatever fails, the PSU goes
+                // back to the main page, which shows the reason.
+                HttpEntity<Void> request = new HttpEntity<>(bgPaymentHeaders());
                 ResponseEntity<HashMap> response = restTemplate.exchange(
                         initiatePaymentBerlinGroupUrl + "/" + paymentId + "/status", HttpMethod.GET,
-                        new HttpEntity<>(bgPaymentHeaders()), HashMap.class);
+                        request, HashMap.class);
                 Object status = response.getBody() == null ? null : response.getBody().get("transactionStatus");
                 session.setAttribute(BG_PAYMENT_STATUS, status == null ? null : String.valueOf(status));
             } catch (HttpStatusCodeException e) {
                 logger.warn("bgPaymentReturn failed: " + e.getStatusCode() + " " + e.getResponseBodyAsString());
                 session.setAttribute(BG_PAYMENT_ERROR, e.getStatusCode().value() + " " + e.getResponseBodyAsString());
+            } catch (RuntimeException e) {
+                logger.warn("bgPaymentReturn failed", e);
+                session.setAttribute(BG_PAYMENT_ERROR, e.getMessage());
             }
         }
         return ResponseEntity.status(HttpStatus.FOUND).location(java.net.URI.create("/main")).build();
