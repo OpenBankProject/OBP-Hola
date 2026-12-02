@@ -514,9 +514,10 @@ public class IndexController implements ServletContextAware {
                        @RequestParam("state") String state,
                        Model model,
                        HttpSession session) throws ParseException, JOSEException, NoSuchAlgorithmException {
-        // when repeat call with same code, just do nothing.
+        // when repeat call with same code (the browser's Back button), just do nothing and show the
+        // main page again; the session already holds what the first call set up.
         if(code.equals(SessionData.getCode(session))) {
-            return "accounts";
+            return "redirect:/main";
         }
         if(!state.equals(SessionData.getState(session))) {
             model.addAttribute("errorMsg", "The request parameter [state] is not correct!");

@@ -133,6 +133,20 @@ class AuthorisationCallbackTest {
     }
 
     @Test
+    @DisplayName("the same callback a second time (browser Back) goes to the main page and changes nothing")
+    void repeatedCallbackGoesToTheMainPage() throws Exception {
+        SessionData.setApiStandard(session, "OBP");
+        String idToken = idToken(providerKey, "consent-from-id-token", CLIENT_ID, NONCE);
+        callback(idToken).andExpect(redirectedUrl("/main"));
+
+        // There is no "accounts" page: answering with that view name ended in a template error.
+        callback(idToken(otherKey, "someone-elses-consent", CLIENT_ID, NONCE)).andExpect(redirectedUrl("/main"));
+
+        outbound.verify();
+        assertEquals("consent-from-id-token", SessionData.getConsentId(session));
+    }
+
+    @Test
     @DisplayName("an id_token without consent_id does not wipe the consent a UK flow already lodged")
     void lodgedConsentSurvivesAnIdTokenWithoutConsentId() throws Exception {
         SessionData.setApiStandard(session, "UKOpenBanking");
