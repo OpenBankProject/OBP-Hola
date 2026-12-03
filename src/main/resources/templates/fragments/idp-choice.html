@@ -1,0 +1,61 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  "Sign in with": when Hola has more than one identity provider, submitting the consent form first asks
+  which one to use, the way Portal's login page does. The choice travels with the form as
+  identity_provider; the server keeps it in the session for the rest of the flow. Include this after
+  jQuery, Bootstrap and the page's own form validation.
+-->
+<div th:fragment="idpChoice" th:if="${idpProviders != null and #lists.size(idpProviders) > 1}" th:remove="tag">
+<div class="modal fade" id="idp-choice" tabindex="-1" role="dialog" aria-labelledby="idp-choice-title"
+     data-testid="idp-choice">
+    <div class="modal-dialog modal-sm" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cancel"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="idp-choice-title">Sign in with</h4>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">Choose your authentication provider</p>
+                <div class="list-group" style="margin-bottom: 0;">
+                    <button th:each="o : ${idpProviders}" type="button" class="list-group-item idp-option"
+                            th:attr="data-idp=${o.id}" th:disabled="${!o.available}">
+                        <span th:text="${o.available} ? '●' : '○'"
+                              th:style="${o.available} ? 'color:#5cb85c' : 'color:#d9534f'"></span>
+                        <span th:text="${o.name}">Provider</span>
+                        <small th:unless="${o.available}" class="text-danger">(unavailable)</small>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="text/javascript">
+    $(function () {
+        var pending = null;
+        $('form[method="post"]').on('submit', function (event) {
+            // The page's validation runs first and cancels the submit when a field is missing.
+            if (event.isDefaultPrevented() || this.elements['identity_provider']) {
+                return;
+            }
+            event.preventDefault();
+            pending = this;
+            $('#idp-choice').modal('show');
+        });
+        $('#idp-choice').on('shown.bs.modal', function () {
+            $(this).find('.idp-option:enabled').first().trigger('focus');
+        });
+        $('#idp-choice .idp-option').on('click', function () {
+            if (!pending) {
+                return;
+            }
+            $('<input type="hidden" name="identity_provider">').val($(this).attr('data-idp')).appendTo(pending);
+            $('#idp-choice').modal('hide');
+            pending.submit();
+        });
+    });
+</script>
+</div>
+</body>
+</html>

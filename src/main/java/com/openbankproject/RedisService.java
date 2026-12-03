@@ -1,17 +1,21 @@
 package com.openbankproject;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
 
 import javax.servlet.http.HttpSession;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
 public class RedisService {
+    private static final Logger logger = LoggerFactory.getLogger(RedisService.class);
 
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
@@ -41,14 +45,30 @@ public class RedisService {
         return (String) redisTemplate.opsForValue().get(key);
     }
 
+    /**
+     * Adds an entry to the call log shown on Hola's pages. The log is a convenience, so when Redis
+     * cannot be reached the entry is dropped with a warning and the call it describes goes ahead.
+     */
     public void saveLogToRedis(String key, String value) {
-        System.out.println("Saving to Redis...");
-        appendToListWithTTL(key, value, 300);
+        try {
+            appendToListWithTTL(key, value, 300);
+        } catch (RuntimeException e) {
+            logger.warn("Call log entry not saved, Redis is not reachable: {}", e.getMessage());
+        }
     }
+
+    /** The session's call log for the page; empty when Redis cannot be reached. */
     public void readLogFromRedis(HttpSession session, Model model) {
         String key = "log-entry-for-session-id: " + session.getId();
-        List<Object> logEntries = getStringList(key);
-        List<Object> logEntriesAsStrings = logEntries.stream().map(Object::toString).collect(Collectors.toList());
+        List<Object> logEntries;
+        try {
+            logEntries = getStringList(key);
+        } catch (RuntimeException e) {
+            logger.warn("Call log not read, Redis is not reachable: {}", e.getMessage());
+            logEntries = null;
+        }
+        List<Object> logEntriesAsStrings = logEntries == null ? Collections.emptyList()
+                : logEntries.stream().map(Object::toString).collect(Collectors.toList());
         model.addAttribute("logEntriesForHtml", logEntriesAsStrings);
     }
 
