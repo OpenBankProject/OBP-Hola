@@ -20,7 +20,7 @@ jobs:
       # not configured Docker Hub, so publishing skips instead of failing login.
       DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Derive the image tag from the branch name
         run: |
