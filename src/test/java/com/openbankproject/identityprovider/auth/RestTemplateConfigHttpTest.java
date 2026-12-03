@@ -1,5 +1,8 @@
 package com.openbankproject.identityprovider.auth;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -145,6 +149,42 @@ class RestTemplateConfigHttpTest {
         FakeUpstream.Call kept = upstream.onlyCallTo("GET", "/berlin-group/v1.3/accounts");
         assertThat(kept.header("X-Request-ID")).isEqualTo("chosen-by-the-caller");
         assertThat(kept.header("Content-Type")).isEqualTo(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+    }
+
+    @Test
+    @DisplayName("the application log never holds Hola's client secret, its token or the tokens it is given")
+    void applicationLogIsRedacted() throws Exception {
+        Logger log = (Logger) LoggerFactory.getLogger(RestTemplateConfig.class);
+        ch.qos.logback.classic.Level level = log.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        log.addAppender(appender);
+        log.setLevel(ch.qos.logback.classic.Level.TRACE);
+        try {
+            upstream.on("POST", "/idp/token", 200,
+                    "{\"access_token\":\"issued-token\",\"refresh_token\":\"issued-refresh\",\"id_token\":\"issued-id\"}");
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBasicAuth("hola-client", "basic-secret");
+            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            config().restTemplate().postForObject(upstream.base() + "/idp/token",
+                    new HttpEntity<>("grant_type=client_credentials&client_secret=the-secret&client_assertion=signed-assertion", headers),
+                    String.class);
+            HttpHeaders bearer = new HttpHeaders();
+            bearer.setBearerAuth("hola-client-token");
+            upstream.on("GET", "/obp/v5.1.0/banks", 200, "{\"banks\":[]}");
+            config().restTemplate().exchange(upstream.base() + "/obp/v5.1.0/banks", HttpMethod.GET,
+                    new HttpEntity<>(bearer), String.class);
+        } finally {
+            log.detachAppender(appender);
+            log.setLevel(level);
+        }
+
+        String logged = appender.list.stream().map(ILoggingEvent::getFormattedMessage)
+                .collect(java.util.stream.Collectors.joining("\n"));
+        assertThat(logged).contains("POST /idp/token", "GET /obp/v5.1.0/banks", "client_secret=[REDACTED]",
+                "Authorization: Basic [REDACTED]", "Authorization: Bearer [REDACTED]");
+        assertThat(logged).doesNotContain("the-secret", "signed-assertion", "basic-secret",
+                "aG9sYS1jbGllbnQ6YmFzaWMtc2VjcmV0", "hola-client-token", "issued-token", "issued-refresh", "issued-id");
     }
 
     @Test

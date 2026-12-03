@@ -153,8 +153,8 @@ public class RestTemplateConfig {
     private void traceResponse(HttpResponse response, String body) throws IOException {
         logger.info("=========================== response begin ================================================ Session ID : {}", getSessionId());
         logger.info("=== Status Line : {}, Session ID : {}", response.getStatusLine(), getSessionId());
-        logger.info("=== Headers : {}, Session ID : {}", StringUtils.join(response.getAllHeaders(), "; "), getSessionId());
-        logger.info("=== Response body: {}, Session ID : {}", body, getSessionId());
+        logger.info("=== Headers : {}, Session ID : {}", RequestResponseLogger.redactHeaders(response.getAllHeaders()), getSessionId());
+        logger.info("=== Response body: {}, Session ID : {}", RequestResponseLogger.redactBody(body), getSessionId());
         logger.info("=========================== response end =================================================== Session ID : {}", getSessionId());
         
         // Save to Redis
@@ -241,8 +241,8 @@ public class RestTemplateConfig {
     private void traceRequest(HttpRequest request, String body) throws IOException, RestClientException {
         logger.info("=========================== request begin ================================================ Session ID : {}", getSessionId());
         logger.info("=== Request Line : {}, Session ID : {}", request.getRequestLine(), getSessionId());
-        logger.info("=== Headers : {}, Session ID : {}", StringUtils.join(request.getAllHeaders(), "; "), getSessionId());
-        logger.info("=== Request body: {}, Session ID : {}", body, getSessionId());
+        logger.info("=== Headers : {}, Session ID : {}", RequestResponseLogger.redactHeaders(request.getAllHeaders()), getSessionId());
+        logger.info("=== Request body: {}, Session ID : {}", RequestResponseLogger.redactBody(body), getSessionId());
         logger.info("============================= request end ================================================ Session ID : {}", getSessionId());
 
         requestResponseLogger.saveRequestInfoToRedis(request, body).toString();

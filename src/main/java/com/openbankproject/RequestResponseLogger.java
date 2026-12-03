@@ -74,7 +74,7 @@ public class RequestResponseLogger {
     }
 
     /** The headers as "Name: value; ...", with the value of a credential header replaced. */
-    static String redactHeaders(Header[] headers) {
+    public static String redactHeaders(Header[] headers) {
         if (headers == null) {
             return "";
         }
@@ -90,7 +90,7 @@ public class RequestResponseLogger {
     }
 
     /** The body with the value of every client secret, client assertion and token replaced. */
-    static String redactBody(String body) {
+    public static String redactBody(String body) {
         if (body == null || body.isEmpty()) {
             return body;
         }
