@@ -55,7 +55,7 @@ jobs:
 
       # Pinned to a commit hash rather than @main: this job holds the signing key,
       # so a moving tag here would be a supply-chain hole.
-      - uses: sigstore/cosign-installer@4d14d7f17e7112af04ea6108fbb4bfc714c00390  # v3.7.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v3.7.0
         if: github.event_name == 'push' && env.DOCKER_HUB_TOKEN != ''
 
       - name: Write signing key to disk (only needed for `cosign sign --key`)
