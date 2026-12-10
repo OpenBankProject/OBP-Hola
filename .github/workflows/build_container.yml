@@ -1,6 +1,8 @@
 name: build and publish container
 
-on: [push]
+# Pull requests build the image too, to prove the Dockerfile still works, but only a push
+# publishes or signs anything: the publishing steps below are gated on the event as well as on the secret.
+on: [push, pull_request]
 
 env:
   ## Sets environment variable
@@ -45,7 +47,7 @@ jobs:
       # Publishing needs Docker Hub and cosign credentials. Forks that have not configured
       # them skip these steps, so the builds above still validate every push.
       - name: Push the Docker image
-        if: env.DOCKER_HUB_TOKEN != ''
+        if: github.event_name == 'push' && env.DOCKER_HUB_TOKEN != ''
         run: |
           echo "${{ secrets.DOCKER_HUB_TOKEN }}" | docker login -u "${{ secrets.DOCKER_HUB_USERNAME }}" --password-stdin docker.io
           docker push docker.io/${{ env.DOCKER_HUB_ORGANIZATION }}/${{ env.DOCKER_HUB_REPOSITORY }} --all-tags
@@ -54,14 +56,14 @@ jobs:
       # Pinned to a commit hash rather than @main: this job holds the signing key,
       # so a moving tag here would be a supply-chain hole.
       - uses: sigstore/cosign-installer@4d14d7f17e7112af04ea6108fbb4bfc714c00390  # v3.7.0
-        if: env.DOCKER_HUB_TOKEN != ''
+        if: github.event_name == 'push' && env.DOCKER_HUB_TOKEN != ''
 
       - name: Write signing key to disk (only needed for `cosign sign --key`)
-        if: env.DOCKER_HUB_TOKEN != ''
+        if: github.event_name == 'push' && env.DOCKER_HUB_TOKEN != ''
         run: echo "${{ secrets.COSIGN_PRIVATE_KEY }}" > cosign.key
 
       - name: Sign container image
-        if: env.DOCKER_HUB_TOKEN != ''
+        if: github.event_name == 'push' && env.DOCKER_HUB_TOKEN != ''
         env:
           COSIGN_PASSWORD: "${{ secrets.COSIGN_PASSWORD }}"
         run: |

@@ -1,11 +1,11 @@
 {
- "about": "Every OBP-API call Hola makes: verb, path (OBP placeholders in capitals), the source file and the text that makes the call (needles: the @Value URL and where it is used, which gives the verb), and the response fields the code reads, in Java or in the page scripts the body is passed to. The reads are kept by hand: Hola reads most answers from maps and in page scripts, so no test compares them with what the code reads; the tests compare them with snapshot.json only. calls are the OBP-API calls; obp-api-contract/snapshot.py writes snapshot.json for them from an OBP-API's resource docs. standard_calls are the UK Open Banking and Berlin Group calls, which have no OBP resource docs, so only their place in the source is checked. declared_but_unused are @Value URLs no code uses. src/test/java/com/openbankproject/hydra/auth/ObpApiContractTest.java checks all of this offline.",
+ "about": "Every OBP-API call Hola makes: verb, path (OBP placeholders in capitals), the source file and the text that makes the call (needles: the @Value URL and where it is used, which gives the verb), and the response fields the code reads, in Java or in the page scripts the body is passed to. The reads are kept by hand: Hola reads most answers from maps and in page scripts, so no test compares them with what the code reads; the tests compare them with snapshot.json only. calls are the OBP-API calls; obp-api-contract/snapshot.py writes snapshot.json for them from an OBP-API's resource docs. standard_calls are the UK Open Banking and Berlin Group calls, which have no OBP resource docs, so only their place in the source is checked. declared_but_unused are @Value URLs no code uses. src/test/java/com/openbankproject/identityprovider/auth/ObpApiContractTest.java checks all of this offline.",
  "version_policy": "Each call writes the OBP-API version it needs in its own path. One configured version cannot serve them all, because an endpoint exists only in the versions OBP-API documents it for. The contract test checks every call against the endpoint documented for the version it names and fails on any version below v5.1.0. To move a call to a newer version, change its path and run snapshot.py again.",
  "calls": [
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/users/current",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/users/current\"",
     "restTemplate.exchange(currentUserUrl, HttpMethod.GET"
@@ -18,7 +18,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks\"",
     "restTemplate.getForObject(getBanksUrl, Banks.class)"
@@ -32,7 +32,7 @@
   {
    "verb": "POST",
    "path": "/obp/v5.1.0/consumer/consent-requests",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/consumer/consent-requests\"",
     "restTemplate.postForObject(createConsentRequest, request, Map.class)"
@@ -44,7 +44,7 @@
   {
    "verb": "POST",
    "path": "/obp/v5.1.0/consumer/vrp-consent-requests",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/consumer/vrp-consent-requests\"",
     "restTemplate.postForObject(createConsentRequestVrp, request, Map.class)"
@@ -66,7 +66,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/private",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/private\"",
     ".exchange(getObpAccountsUrl.replace(\"BANK_ID\", bankId), HttpMethod.GET"
@@ -81,7 +81,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID\"",
     ".exchange(getCoreAccountByIdThroughView"
@@ -92,7 +92,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/balances",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/balances\"",
     ".exchange(getBankAccountBalancesThroughView.replace("
@@ -103,7 +103,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transactions",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transactions\"",
     ".exchange(getTransactionsForBankAccount.replace("
@@ -114,7 +114,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/counterparties",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/counterparties\"",
     ".exchange(getExplicitCounterpartiesForAccount.replace("
@@ -125,7 +125,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/consumer/current/consents/CONSENT_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/consumer/current/consents/CONSENT_ID\"",
     ".exchange(getConsentByConsentId.replace(\"CONSENT_ID\", consentId), HttpMethod.GET"
@@ -136,7 +136,7 @@
   {
    "verb": "DELETE",
    "path": "/obp/v5.1.0/my/consent/current",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/my/consent/current\"",
     ".exchange(selfRevokeConsentUrl, HttpMethod.DELETE"
@@ -147,7 +147,7 @@
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/my/mtls/certificate/current",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/my/mtls/certificate/current\"",
     ".exchange(mtlsClientCertificateInfo, HttpMethod.GET"
@@ -158,7 +158,7 @@
   {
    "verb": "POST",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/COUNTERPARTY/transaction-requests",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/COUNTERPARTY/transaction-requests\"",
     "String url = makePaymentCouterpartyObp"
@@ -169,7 +169,7 @@
   {
    "verb": "POST",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/SEPA/transaction-requests",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/SEPA/transaction-requests\"",
     "String url = makePaymentSepaObp"
@@ -180,7 +180,7 @@
   {
    "verb": "POST",
    "path": "/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/ACCOUNT/transaction-requests",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID/transaction-request-types/ACCOUNT/transaction-requests\"",
     "String url = makePaymentAccountObp"
@@ -193,7 +193,7 @@
   {
    "verb": "POST",
    "path": "/open-banking/v3.1/account-access-consents",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v3.1/account-access-consents\"",
     "restTemplate.postForObject(createConsentsUrl, request, Map.class)"
@@ -207,7 +207,7 @@
   {
    "verb": "POST",
    "path": "/open-banking/v4.0.1/aisp/account-access-consents",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v4.0.1/aisp/account-access-consents\"",
     "restTemplate.postForObject(createConsentsUrlV401, request, Map.class)"
@@ -221,7 +221,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v4.0.1/aisp/account-access-consents/CONSENT_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v4.0.1/aisp/account-access-consents/CONSENT_ID\"",
     "getConsentInformationUrlV401.replace(\"CONSENT_ID\", ukConsentId)"
@@ -237,7 +237,7 @@
   {
    "verb": "POST",
    "path": "/berlin-group/v1.3/consents",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/consents\"",
     "restTemplate.postForObject(createBerlinGroupConsentsUrl, request, Map.class)"
@@ -252,7 +252,7 @@
   {
    "verb": "GET",
    "path": "/berlin-group/v1.3/consents/CONSENT_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/consents/CONSENT_ID\"",
     "getConsentInformationBerlinGroup.replace(\"CONSENT_ID\", consentId)"
@@ -269,7 +269,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v3.1/accounts",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v3.1/accounts\"",
     "restTemplate.exchange(getAccountsUrl, HttpMethod.GET"
@@ -283,7 +283,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v3.1/accounts/ACCOUNT_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v3.1/accounts/ACCOUNT_ID\"",
     "restTemplate.exchange(getAccountUrl.replace(\"ACCOUNT_ID\", accountId)"
@@ -295,7 +295,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v3.1/accounts/ACCOUNT_ID/balances",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v3.1/accounts/ACCOUNT_ID/balances\"",
     "restTemplate.exchange(getBalanceUrl.replace(\"ACCOUNT_ID\", accountId)"
@@ -307,7 +307,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v3.1/accounts/ACCOUNT_ID/transactions",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v3.1/accounts/ACCOUNT_ID/transactions\"",
     "restTemplate.exchange(getTransactionsUrl.replace(\"ACCOUNT_ID\", accountId)"
@@ -319,7 +319,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v4.0.1/aisp/accounts",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v4.0.1/aisp/accounts\"",
     "restTemplate.exchange(getAccountsUrlV401, HttpMethod.GET"
@@ -333,7 +333,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v4.0.1/aisp/accounts/ACCOUNT_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v4.0.1/aisp/accounts/ACCOUNT_ID\"",
     "restTemplate.exchange(getAccountUrlV401.replace(\"ACCOUNT_ID\", accountId)"
@@ -345,7 +345,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v4.0.1/aisp/accounts/ACCOUNT_ID/balances",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v4.0.1/aisp/accounts/ACCOUNT_ID/balances\"",
     "restTemplate.exchange(getBalanceUrlV401.replace(\"ACCOUNT_ID\", accountId)"
@@ -357,7 +357,7 @@
   {
    "verb": "GET",
    "path": "/open-banking/v4.0.1/aisp/accounts/ACCOUNT_ID/transactions",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/open-banking/v4.0.1/aisp/accounts/ACCOUNT_ID/transactions\"",
     "restTemplate.exchange(getTransactionsUrlV401.replace(\"ACCOUNT_ID\", accountId)"
@@ -369,7 +369,7 @@
   {
    "verb": "GET",
    "path": "/berlin-group/v1.3/accounts",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/accounts\"",
     "restTemplate.exchange(getBerlinGroupAccountsUrl, HttpMethod.GET"
@@ -384,7 +384,7 @@
   {
    "verb": "GET",
    "path": "/berlin-group/v1.3/accounts/ACCOUNT_ID",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/accounts/ACCOUNT_ID\"",
     "restTemplate.exchange(getBerlinGroupAccountUrl.replace(\"ACCOUNT_ID\", accountId)"
@@ -396,7 +396,7 @@
   {
    "verb": "GET",
    "path": "/berlin-group/v1.3/accounts/ACCOUNT_ID/balances",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/accounts/ACCOUNT_ID/balances\"",
     "restTemplate.exchange(getBerlinGroupBalanceUrl.replace(\"ACCOUNT_ID\", accountId)"
@@ -408,7 +408,7 @@
   {
    "verb": "GET",
    "path": "/berlin-group/v1.3/accounts/ACCOUNT_ID/transactions",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/accounts/ACCOUNT_ID/transactions?bookingStatus=both\"",
     "restTemplate.exchange(getBerlinGroupTransactionsUrl.replace(\"ACCOUNT_ID\", accountId)"
@@ -420,7 +420,7 @@
   {
    "verb": "POST",
    "path": "/berlin-group/v1.3/payments/sepa-credit-transfers",
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "needles": [
     "\"${obp.base_url}/berlin-group/v1.3/payments/sepa-credit-transfers\"",
     "restTemplate.exchange(initiatePaymentBerlinGroupUrl, HttpMethod.POST"
@@ -432,35 +432,35 @@
  ],
  "declared_but_unused": [
   {
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "field": "updateConsentStatusUrl",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/consents/CONSENT_ID\""
    ]
   },
   {
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/IndexController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "field": "getConsentByConsentRequestId",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents\""
    ]
   },
   {
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "field": "getCoreAccountById",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/my/banks/BANK_ID/accounts/ACCOUNT_ID/account\""
    ]
   },
   {
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "field": "getBankAccountBalances",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/accounts/ACCOUNT_ID/balances\""
    ]
   },
   {
-   "source": "src/main/java/com/openbankproject/hydra/auth/controller/OtherController.java",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/OtherController.java",
    "field": "getCoreTransactionsForBankAccount",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/my/banks/BANK_ID/accounts/ACCOUNT_ID/transactions\""

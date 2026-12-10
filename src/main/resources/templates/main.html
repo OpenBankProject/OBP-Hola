@@ -17,7 +17,6 @@
     <script src="https://cdn.jsdelivr.net/npm/respond.js@1.4.2/dest/respond.min.js"></script>
     <![endif]-->
     <script th:inline="javascript">
-        let userInfo = [[${user}]]
         let consentId = [[${consentId}]]
         let hashParam = location.hash
         if(hashParam.indexOf("code") !== -1) {
@@ -27,8 +26,8 @@
             // flows record theirs when the consent is lodged, before this redirect ever happens).
             let mainCodeLink = '/main.html?' + hashParam.substr(1)
             window.location.replace(mainCodeLink)
-        } else if(!userInfo && !consentId) {
-            // current user not authenticated and no consent, redirect to index page
+        } else if(!consentId) {
+            // No consent in this session: there is nothing this page can show, so start over
             let indexLink = '/index.html'
             window.location.replace(indexLink)
         }
@@ -160,6 +159,13 @@
                 <button class="btn btn-info"  onclick="clearMakePaymentBG(this)" id="clear_make_payment_bg_button">Clear result box</button>
                 <br>
                 <div id="payment_details_bg_div"></div>
+                <div id="bg_payment_result" th:if="${session.bgPaymentId}">
+                    <h3>Last payment</h3>
+                    Payment-ID: <span id="bg_payment_id" th:text="${session.bgPaymentId}"></span> <br>
+                    Back from the bank: <span id="bg_payment_outcome" th:text="${session.bgPaymentOutcome}"></span> <br>
+                    Status: <span id="bg_payment_status" th:text="${session.bgPaymentStatus}"></span> <br>
+                    <span id="bg_payment_error" th:if="${session.bgPaymentError}" th:text="${session.bgPaymentError}"></span>
+                </div>
             </div>
             <br>
             <div>
