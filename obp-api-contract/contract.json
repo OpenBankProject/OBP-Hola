@@ -4,19 +4,6 @@
  "calls": [
   {
    "verb": "GET",
-   "path": "/obp/v5.1.0/users/current",
-   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
-   "needles": [
-    "\"${obp.base_url}/obp/v5.1.0/users/current\"",
-    "restTemplate.exchange(currentUserUrl, HttpMethod.GET"
-   ],
-   "reads": [
-    "username"
-   ],
-   "note": "The body is kept in the session as UserInfo, but only username is read (login log line); main.html only checks that a user is present."
-  },
-  {
-   "verb": "GET",
    "path": "/obp/v5.1.0/banks",
    "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
    "needles": [
@@ -52,6 +39,21 @@
    "reads": [
     "consent_request_id"
    ]
+  },
+  {
+   "verb": "GET",
+   "path": "/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents",
+   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
+   "needles": [
+    "\"${obp.base_url}/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents\"",
+    "getConsentByConsentRequestId.replace(\"CONSENT_REQUEST_ID\", consentRequestId)",
+    ".exchange(url, HttpMethod.GET, new HttpEntity<>(headers), Map.class)"
+   ],
+   "reads": [
+    "status",
+    "consent_id"
+   ],
+   "note": "Bearer client-credentials token. Finds the consent OBP-API made from a consent request Hola lodged, once the PSU approved it on Portal."
   },
   {
    "verb": "GET",
@@ -436,13 +438,6 @@
    "field": "updateConsentStatusUrl",
    "needles": [
     "\"${obp.base_url}/obp/v5.1.0/banks/BANK_ID/consents/CONSENT_ID\""
-   ]
-  },
-  {
-   "source": "src/main/java/com/openbankproject/identityprovider/auth/controller/IndexController.java",
-   "field": "getConsentByConsentRequestId",
-   "needles": [
-    "\"${obp.base_url}/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents\""
    ]
   },
   {

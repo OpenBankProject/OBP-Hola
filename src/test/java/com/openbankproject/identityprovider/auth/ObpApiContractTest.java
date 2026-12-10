@@ -118,9 +118,12 @@ class ObpApiContractTest {
             Pattern.compile("\\bobpBaseUrl\\s*\\+"),
             Pattern.compile("\\+\\s*obpBaseUrl\\b"));
 
+    /** A string passed to contains, startsWith or endsWith: a check made on a URL, not a URL being built. */
+    private static final Pattern URL_CHECK = Pattern.compile("\\.(?:contains|startsWith|endsWith)\\(\"[^\"]*\"\\)");
+
     /** Whether a source line builds an OBP-API URL: code, not a comment, with a string holding a marker or a piece. */
     static boolean buildsObpPath(String line) {
-        String code = line.trim();
+        String code = URL_CHECK.matcher(line.trim()).replaceAll("");
         if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) return false;
         return code.contains("\"") && (OBP_PATH_MARKERS.stream().anyMatch(code::contains)
                 || OBP_PATH_PIECES.stream().anyMatch(p -> p.matcher(code).find()));
@@ -178,7 +181,8 @@ class ObpApiContractTest {
 
     /**
      * Tests that the source line detection used above takes code that builds an OBP-API URL and leaves
-     * comments and the force_jws path prefixes (which are matched against URLs, not called) alone.
+     * comments, the force_jws path prefixes and URL checks such as url.contains("/berlin-group/v1.3/")
+     * (which are matched against URLs, not called) alone.
      */
     @Test
     @DisplayName("the coverage scan finds OBP-API URLs and skips comments")
@@ -189,6 +193,7 @@ class ObpApiContractTest {
         assertThat(buildsObpPath("@Value(\"${obp.base_url}/berlin-group/v1.3/consents\")")).isTrue();
         assertThat(buildsObpPath("// see \"/obp/v5.1.0/banks\"")).isFalse();
         assertThat(buildsObpPath("pathOfStandard.put(\"OBPv5.1.0\", \"obp/v5.1.0\");")).isFalse();
+        assertThat(buildsObpPath("return url != null && url.contains(\"/berlin-group/v1.3/\");")).isFalse();
     }
 
     /**

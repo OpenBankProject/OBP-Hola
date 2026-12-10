@@ -3,37 +3,11 @@
  "obp_api": {
   "https://k8s.openbankproject.com": {
    "version": "v5.1.0",
-   "git_commit": "474d4bcc554f1d8e9516e12d85be121d92410aa5"
+   "git_commit": "e0fa8fdc574d25c2f7cbb4734f01957342d8c0c1"
   }
  },
- "taken_at": "2026-11-12T23:19:35Z",
+ "taken_at": "2026-12-10T09:50:50Z",
  "endpoints": [
-  {
-   "verb": "GET",
-   "path": "/obp/v5.1.0/users/current",
-   "docs_from": "https://k8s.openbankproject.com",
-   "operation_id": "OBPv3.0.0-getCurrentUser",
-   "documented_path": "/obp/v5.1.0/users/current",
-   "fields": [
-    "email",
-    "entitlements",
-    "entitlements.list",
-    "entitlements.list[]",
-    "entitlements.list[].bank_id",
-    "entitlements.list[].entitlement_id",
-    "entitlements.list[].role_name",
-    "provider",
-    "provider_id",
-    "user_id",
-    "username",
-    "views",
-    "views.list",
-    "views.list[]",
-    "views.list[].account_id",
-    "views.list[].bank_id",
-    "views.list[].view_id"
-   ]
-  },
   {
    "verb": "GET",
    "path": "/obp/v5.1.0/banks",
@@ -43,9 +17,14 @@
    "fields": [
     "banks",
     "banks[]",
-    "banks[].bank_routing",
-    "banks[].bank_routing.address",
-    "banks[].bank_routing.scheme",
+    "banks[].attributes",
+    "banks[].attributes[]",
+    "banks[].attributes[].name",
+    "banks[].attributes[].value",
+    "banks[].bank_routings",
+    "banks[].bank_routings[]",
+    "banks[].bank_routings[].address",
+    "banks[].bank_routings[].scheme",
     "banks[].full_name",
     "banks[].id",
     "banks[].logo",
@@ -114,6 +93,26 @@
     "payload.to_account.limit.max_single_amount",
     "payload.to_account.limit.max_yearly_amount",
     "payload.valid_from"
+   ]
+  },
+  {
+   "verb": "GET",
+   "path": "/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents",
+   "docs_from": "https://k8s.openbankproject.com",
+   "operation_id": "OBPv5.0.0-getConsentByConsentRequestId",
+   "documented_path": "/obp/v5.1.0/consumer/consent-requests/CONSENT_REQUEST_ID/consents",
+   "fields": [
+    "account_access",
+    "account_access.account_id",
+    "account_access.bank_id",
+    "account_access.helper_info",
+    "account_access.helper_info.counterparty_ids",
+    "account_access.helper_info.counterparty_ids[]",
+    "account_access.view_id",
+    "consent_id",
+    "consent_request_id",
+    "jwt",
+    "status"
    ]
   },
   {
