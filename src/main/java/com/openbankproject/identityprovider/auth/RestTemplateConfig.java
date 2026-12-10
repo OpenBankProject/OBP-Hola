@@ -35,6 +35,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.security.*;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateException;
@@ -42,11 +43,14 @@ import java.security.cert.X509Certificate;
 import java.security.interfaces.RSAPublicKey;
 import java.text.ParseException;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import javax.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -74,6 +78,21 @@ public class RestTemplateConfig {
     private int connectTimeoutMillis = 5_000;
     @Value("${http_client.read_timeout_ms:30000}")
     private int readTimeoutMillis = 30_000;
+    /** PEM private key and certificate Hola signs Berlin Group requests with; both empty means no signing. */
+    @Value("${berlin_group.signing.private_key_path:}")
+    private String berlinGroupSigningKeyPath;
+    @Value("${berlin_group.signing.certificate_path:}")
+    private String berlinGroupSigningCertificatePath;
+    /** The PSU-Device-Name, and the PSU-Device-ID (a UUID; one derived from the name when empty), of signed requests. */
+    @Value("${berlin_group.psu_device_name:OBP-Hola}")
+    private String psuDeviceName = "OBP-Hola";
+    @Value("${berlin_group.psu_device_id:}")
+    private String psuDeviceId;
+
+    private BerlinGroupSigner berlinGroupSigner;
+
+    private static final DateTimeFormatter HTTP_DATE =
+            DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).withZone(ZoneOffset.UTC);
 
     @Autowired
     private RequestResponseLogger requestResponseLogger;
@@ -259,7 +278,9 @@ public class RestTemplateConfig {
         if (isBerlinGroupCall(url) && request.getFirstHeader("X-Request-ID") == null) {
             request.setHeader("X-Request-ID", UUID.randomUUID().toString());
         }
-        if(forceJws(url)) {
+        if (berlinGroupSigner != null && isBerlinGroupCall(url)) {
+            addBerlinGroupSignature(request, httpBody);
+        } else if(forceJws(url)) {
             String httpMethod = request.getRequestLine().getMethod().toLowerCase();
             InetAddress ip = getInetAddress();
             JwsUtil jwsUtil = new JwsUtil();
@@ -304,6 +325,61 @@ public class RestTemplateConfig {
         }
     }
 
+    /**
+     * Reads the Berlin Group signing key and certificate when both are configured. Setting only one of
+     * them, or files that cannot be read, stops startup rather than sending unsigned requests.
+     */
+    @PostConstruct
+    void loadBerlinGroupSigner() {
+        boolean keySet = StringUtils.isNotBlank(berlinGroupSigningKeyPath);
+        boolean certificateSet = StringUtils.isNotBlank(berlinGroupSigningCertificatePath);
+        if (keySet != certificateSet) {
+            throw new IllegalStateException("Set both berlin_group.signing.private_key_path and berlin_group.signing.certificate_path, or neither");
+        }
+        if (!keySet) {
+            logger.info("Berlin Group request signing is off: berlin_group.signing.private_key_path is not set");
+            return;
+        }
+        try {
+            berlinGroupSigner = BerlinGroupSigner.fromPemFiles(Paths.get(berlinGroupSigningKeyPath), Paths.get(berlinGroupSigningCertificatePath));
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            throw new IllegalStateException("Cannot read the Berlin Group signing key " + berlinGroupSigningKeyPath
+                    + " or certificate " + berlinGroupSigningCertificatePath + ": " + e.getMessage(), e);
+        }
+        if (StringUtils.isBlank(psuDeviceId)) {
+            psuDeviceId = UUID.nameUUIDFromBytes(("OBP-Hola " + psuDeviceName).getBytes(StandardCharsets.UTF_8)).toString();
+        }
+        logger.info("Berlin Group requests are signed with key " + berlinGroupSigner.keyId());
+    }
+
+    /**
+     * Adds what OBP-API's Berlin Group checks require on top of the X-Request-ID already set: Date,
+     * PSU-IP-Address, PSU-Device-ID and PSU-Device-Name (each kept when the caller set it), then Digest,
+     * Signature and TPP-Signature-Certificate.
+     */
+    private void addBerlinGroupSignature(HttpRequest request, String httpBody) {
+        setIfAbsent(request, "Date", httpDate(Instant.now()));
+        setIfAbsent(request, "PSU-IP-Address", getInetAddress().getHostAddress());
+        setIfAbsent(request, "PSU-Device-ID", psuDeviceId);
+        setIfAbsent(request, "PSU-Device-Name", psuDeviceName);
+        Map<String, String> signed = berlinGroupSigner.sign(httpBody, name -> {
+            Header header = request.getFirstHeader(name);
+            return header == null ? null : header.getValue();
+        });
+        signed.forEach(request::setHeader);
+    }
+
+    private static void setIfAbsent(HttpRequest request, String name, String value) {
+        if (request.getFirstHeader(name) == null) {
+            request.setHeader(name, value);
+        }
+    }
+
+    /** An HTTP date (RFC 7231), always with a two-digit day, in GMT. */
+    static String httpDate(Instant instant) {
+        return HTTP_DATE.format(instant);
+    }
+
     private boolean forceJws(String url) {
         return forcesJws(forceJws, url);
     }
@@ -332,14 +408,14 @@ public class RestTemplateConfig {
         return force;
     }
 
+    /** This host's address, or the loopback address when the host name does not resolve. */
     private InetAddress getInetAddress() {
-        InetAddress ip = null;
         try {
-            ip = InetAddress.getLocalHost();
+            return InetAddress.getLocalHost();
         } catch (UnknownHostException e) {
-            e.printStackTrace();
+            logger.warn("Cannot resolve this host's address, using the loopback address: " + e.getMessage());
+            return InetAddress.getLoopbackAddress();
         }
-        return ip;
     }
 
     private StringBuilder getHttpBody(HttpRequest request) {

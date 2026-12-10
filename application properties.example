@@ -15,6 +15,10 @@ mtls.trustStore.password=secretpassword
 display_standards=UKOpenBanking,BerlinGroup,OBP-API
 force_jws=None
 
+# Berlin Group request signing (see README, "Signing Berlin Group requests")
+#berlin_group.signing.private_key_path=/path/to/tpp-key.pem
+#berlin_group.signing.certificate_path=/path/to/tpp.pem
+
 server.servlet.session.cookie.name=HALO_SESSION
 
 logo.bank.enabled=true

@@ -142,6 +142,19 @@ Please see `application.properties.docker` for all vars to pass to the container
 ![alt text](https://github.com/OpenBankProject/OBP-Hola/blob/a124b6ace05e35e763e292144c507f2caa675159/src/main/resources/static.screenshots/index.png?raw=true)
 ### Berlin Group Flow
 ![alt text](https://github.com/OpenBankProject/OBP-Hola/blob/a124b6ace05e35e763e292144c507f2caa675159/src/main/resources/static.screenshots/index_bg.png?raw=true)
+
+#### Signing Berlin Group requests
+
+OBP-API can require every Berlin Group request to carry the NextGenPSD2 headers (`berlin_group_mandatory_headers`): Date, Digest, Signature, TPP-Signature-Certificate, X-Request-ID, PSU-IP-Address, PSU-Device-ID and PSU-Device-Name, plus TPP-Redirect-URI on a consent request. To send them, give Hola a TPP signing key and its certificate as PEM files:
+
+```
+berlin_group.signing.private_key_path=/path/to/tpp-key.pem
+berlin_group.signing.certificate_path=/path/to/tpp.pem
+```
+
+Hola then signs `digest`, `x-request-id` and, when the request sends them, `psu-id`, `psu-corporate-id` and `tpp-redirect-uri`, as section 12.2 of the Implementation Guidelines says. The Date header is sent but not signed. The key may be RSA (`rsa-sha256`) or EC (`ecdsa-sha256`), in PKCS#8 or PKCS#1 form. OBP-API has to trust the certificate's issuer, through its `truststore.path.tpp_signature` store. Set both properties or neither: setting only one stops Hola at startup.
+
+PSU-Device-Name is `OBP-Hola` unless `berlin_group.psu_device_name` says otherwise, and PSU-Device-ID is a UUID derived from that name unless `berlin_group.psu_device_id` gives one. PSU-IP-Address is the address of the host Hola runs on. When signing is on, it replaces `force_jws` for Berlin Group calls.
 ### Consents
 ![alt text](https://github.com/OpenBankProject/OBP-Hola/blob/a124b6ace05e35e763e292144c507f2caa675159/src/main/resources/static.screenshots/consent.png?raw=true)
 ### Get Accounts, Balances and Transactions

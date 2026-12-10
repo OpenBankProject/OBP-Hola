@@ -12,6 +12,10 @@ mtls.trustStore.password=${TRUSTSTORE_PASSWD}
 
 display_standards=${DISPLAY_STANDARDS}
 force_jws=${FORCE_JWS}
+
+# Berlin Group request signing: PEM key and certificate. Leave both empty to send unsigned requests.
+berlin_group.signing.private_key_path=${BG_SIGNING_KEY_PATH:}
+berlin_group.signing.certificate_path=${BG_SIGNING_CERTIFICATE_PATH:}
 server.servlet.session.cookie.name=${COOKIE_NAME}
 
 logo.bank.enabled=${LOGO_BANK_ENABLED}
